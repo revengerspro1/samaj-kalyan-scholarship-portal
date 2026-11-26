@@ -242,10 +242,11 @@ function getFilteredStudents() {
         if (currentFilters.search) {
             const q = currentFilters.search;
             const name = (student.student_name || '').toLowerCase();
+            const father = (student.father_name || '').toLowerCase();
             const mob = (student.mobile_number || '').toLowerCase();
             const appId = (student.application_id || '').toLowerCase();
             const notes = (student.objection_details || '').toLowerCase();
-            if (!name.includes(q) && !mob.includes(q) && !appId.includes(q) && !notes.includes(q)) {
+            if (!name.includes(q) && !father.includes(q) && !mob.includes(q) && !appId.includes(q) && !notes.includes(q)) {
                 return false;
             }
         }
@@ -381,6 +382,8 @@ function renderStudentsTable() {
             </span>`;
         }
 
+        const fatherText = item.father_name ? `<span class="text-[11px] text-gray-500 block">S/O ${escapeHtml(item.father_name)}</span>` : '';
+
         return `
             <tr class="hover:bg-indigo-50/40 transition border-b border-gray-200 text-sm">
                 <td class="px-4 py-3 font-semibold text-gray-700 text-center">${index + 1}</td>
@@ -388,6 +391,7 @@ function renderStudentsTable() {
                     <div class="font-bold text-gray-900 flex items-center gap-1.5">
                         ${escapeHtml(item.student_name)}
                     </div>
+                    ${fatherText}
                     <div class="flex items-center gap-1 mt-1">
                         <span class="px-1.5 py-0.5 text-[11px] font-semibold bg-gray-100 text-gray-700 rounded border">BHM</span>
                         <span class="px-1.5 py-0.5 text-[11px] font-semibold bg-indigo-50 text-indigo-700 rounded border border-indigo-200">${escapeHtml(item.year_of_study || 'Year 1')}</span>
@@ -399,7 +403,7 @@ function renderStudentsTable() {
                         ${escapeHtml(item.mobile_number)}
                     </div>
                     <div class="flex items-center gap-1.5 mt-1.5">
-                        <button onclick="sendWhatsApp('${escapeHtml(item.mobile_number)}', '${escapeHtml(item.student_name)}', '${escapeHtml(item.application_id)}', '${escapeHtml(item.current_status)}', ${pendingDays})" 
+                        <button onclick="sendWhatsApp(${item.id})" 
                                 class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded border border-emerald-300 transition" 
                                 title="Send WhatsApp alert with prefilled objection notice">
                             <i class="fa-brands fa-whatsapp text-emerald-600"></i> WhatsApp
@@ -426,7 +430,7 @@ function renderStudentsTable() {
                     ${daysBadge}
                 </td>
                 <td class="px-4 py-3 max-w-xs">
-                    <p class="text-xs text-gray-700 leading-relaxed font-medium line-clamp-2" title="${escapeHtml(item.objection_details || '')}">
+                    <p class="text-xs text-gray-800 leading-relaxed font-medium line-clamp-3" title="${escapeHtml(item.objection_details || '')}">
                         ${escapeHtml(item.objection_details || 'Pending review')}
                     </p>
                 </td>
@@ -532,25 +536,30 @@ function getStatusCounts() {
     return { institute, verifier, clarified, pending, disbursed, others };
 }
 
-// WhatsApp Integration
-function sendWhatsApp(phone, name, appId, status, pendingDays) {
-    // Clean phone number (strip spaces/dashes)
-    let cleanPhone = phone.replace(/[^0-9]/g, '');
+// WhatsApp Integration with Exact Details
+function sendWhatsApp(studentId) {
+    const student = studentsData.find(s => s.id === studentId);
+    if (!student) return;
+
+    let cleanPhone = (student.mobile_number || '').replace(/[^0-9]/g, '');
     if (cleanPhone.length === 10) {
         cleanPhone = '91' + cleanPhone;
     }
 
     const college = 'A K International College of Hotel Management';
-    const message = `*महत्वपूर्ण छात्रवृत्ति सूचना (Important Scholarship Alert)*%0A%0A` +
-        `नमस्ते *${name}*,%0A` +
-        `यह संदेश *${college}* (Laxmangarh, Sikar) की तरफ से है।%0A%0A` +
-        `आपकी समाज कल्याण उत्तर मैट्रिक छात्रवृत्ति (*BHM Course*) में आक्षेप (Objection) लंबित है:%0A` +
-        `📋 *आवेदन आईडी:* ${appId}%0A` +
-        `⚠️ *वर्तमान स्थिति:* ${status}%0A` +
+    const pendingDays = Number(student.pending_days || 0);
+
+    const message = `*महत्वपूर्ण छात्रवृत्ति सूचना (Urgent Scholarship Alert)*%0A%0A` +
+        `नमस्ते *${student.student_name}* ${student.father_name ? '(आत्मज श्री ' + student.father_name + ')' : ''},%0A` +
+        `यह सूचना *${college}*, लक्ष्मणगढ़ (सीकर) के छात्रवृत्ति कार्यालय की तरफ से है।%0A%0A` +
+        `आपकी समाज कल्याण उत्तर मैट्रिक छात्रवृत्ति (*BHM Course - ${student.year_of_study || 'Year 1'}*) में निम्नलिखित आक्षेप (Objection) लगा हुआ है:%0A` +
+        `📋 *आवेदन आईडी:* ${student.application_id}%0A` +
+        `⚠️ *वर्तमान स्थिति:* ${student.current_status}%0A` +
+        `📝 *आक्षेप विवरण / कारण:* ${student.objection_details || 'दस्तावेज सुधार अपेक्षित'}%0A` +
         `⏳ *लंबित दिन:* ${pendingDays} दिन%0A%0A` +
-        `🔴 *जरूरी नियम:* यदि 45 दिन में आक्षेप का समाधान नहीं किया गया, तो सरकार द्वारा आपका आवेदन स्थायी रूप से निरस्त कर दिया जाएगा।%0A%0A` +
-        `👉 कृपया तुरंत अपनी SSO ID लॉगिन करके छात्रवृत्ति आक्षेप को सुधारें या आवश्यक दस्तावेजों के साथ कॉलेज कार्यालय में संपर्क करें।%0A%0A` +
-        `- कॉलेज छात्रवृत्ति कार्यालय`;
+        `🔴 *सरकारी नियम:* 45 दिन के भीतर आक्षेप का निवारण न करने पर छात्रवृत्ति स्थायी रूप से स्वतः निरस्त हो जाएगी।%0A%0A` +
+        `👉 कृपया अपनी SSO ID (sso.rajasthan.gov.in) पर लॉगिन करके तुरंत वांछित दस्तावेज अपलोड करें अथवा आवश्यक दस्तावेजों के साथ कॉलेज कार्यालय में संपर्क करें।%0A%0A` +
+        `- कॉलेज छात्रवृत्ति कार्यालय (A.K. International College)`;
 
     const url = `https://wa.me/${cleanPhone}?text=${message}`;
     window.open(url, '_blank');
@@ -614,7 +623,8 @@ function searchStudentSelf() {
             <div class="flex justify-between items-start border-b pb-4">
                 <div>
                     <h3 class="text-xl font-black text-gray-900">${escapeHtml(match.student_name)}</h3>
-                    <p class="text-sm text-gray-600">Course: <strong class="text-indigo-700">Bachelor of Hotel Management (BHM) - ${escapeHtml(match.year_of_study || '')}</strong></p>
+                    ${match.father_name ? `<p class="text-xs text-gray-500">Father Name: <strong>${escapeHtml(match.father_name)}</strong></p>` : ''}
+                    <p class="text-sm text-gray-600 mt-1">Course: <strong class="text-indigo-700">Bachelor of Hotel Management (BHM) - ${escapeHtml(match.year_of_study || '')}</strong></p>
                     <p class="text-xs text-gray-500">Academic Year: ${escapeHtml(match.academic_year || '')} | Institute: A K International College</p>
                 </div>
                 <div class="text-right">
@@ -628,6 +638,7 @@ function searchStudentSelf() {
                     <span class="text-xs font-bold text-gray-500 uppercase block">Current Scholarship Status</span>
                     <span class="text-base font-black text-rose-700 block mt-1">${escapeHtml(match.current_status)}</span>
                     <span class="text-xs text-gray-500 mt-2 block">Biometric Attendance: <strong>${match.attendance_count}</strong></span>
+                    ${match.bank_name ? `<span class="text-xs text-gray-500 mt-1 block">Linked Bank: <strong>${escapeHtml(match.bank_name)}</strong> (${escapeHtml(match.ifsc || '')})</span>` : ''}
                 </div>
                 <div class="bg-gray-50 p-4 rounded-lg border">
                     <span class="text-xs font-bold text-gray-500 uppercase block">Objection Remarks & Instructions</span>
@@ -784,11 +795,13 @@ function openNoticeModal(id) {
             <!-- Student Info Table -->
             <div class="grid grid-cols-2 gap-y-2 text-xs border border-gray-200 p-3 rounded mb-4 bg-gray-50">
                 <div><strong>Student Name / छात्र का नाम:</strong> <span class="text-sm font-bold">${escapeHtml(student.student_name)}</span></div>
+                <div><strong>Father Name / पिता का नाम:</strong> <span class="font-bold">${escapeHtml(student.father_name || 'N/A')}</span></div>
                 <div><strong>Date of Notice:</strong> ${today}</div>
                 <div><strong>Course & Year:</strong> Bachelor of Hotel Management (${escapeHtml(student.year_of_study || '')})</div>
                 <div><strong>Academic Year:</strong> ${escapeHtml(student.academic_year || '')}</div>
                 <div><strong>Application ID:</strong> <span class="font-mono font-bold">${escapeHtml(student.application_id)}</span></div>
                 <div><strong>Mobile No:</strong> ${escapeHtml(student.mobile_number)}</div>
+                <div><strong>Bank Name:</strong> ${escapeHtml(student.bank_name || 'N/A')} (${escapeHtml(student.ifsc || '')})</div>
                 <div><strong>Caste Category:</strong> ${escapeHtml(student.caste_category || '')}</div>
                 <div><strong>Attendance Count:</strong> ${student.attendance_count}</div>
             </div>
@@ -799,7 +812,7 @@ function openNoticeModal(id) {
                     <i class="fa-solid fa-triangle-exclamation text-rose-600"></i> Current Objection Status / वर्तमान आक्षेप:
                 </h4>
                 <div class="text-base font-black text-rose-800">${escapeHtml(student.current_status)}</div>
-                <div class="text-xs text-rose-950 mt-1"><strong>Details / कारण:</strong> ${escapeHtml(student.objection_details || 'Pending documentation/clarification')}</div>
+                <div class="text-xs text-rose-950 mt-1.5 leading-relaxed"><strong>Details / आक्षेप कारण:</strong> ${escapeHtml(student.objection_details || 'Pending documentation/clarification')}</div>
                 <div class="text-xs font-bold text-red-700 mt-2">Days Pending / लंबित दिन: ${pendingDays} दिन (समय सीमा: 45 दिन)</div>
             </div>
 
@@ -861,6 +874,9 @@ function exportToExcel() {
         'Course': 'BHM',
         'Year of Study': s.year_of_study,
         'Student Name': s.student_name,
+        'Father Name': s.father_name || '',
+        'Mother Name': s.mother_name || '',
+        'DOB': s.dob || '',
         'Mobile Number': s.mobile_number,
         'Application Id': s.application_id,
         'Caste Category': s.caste_category,
@@ -868,6 +884,10 @@ function exportToExcel() {
         'Attendance Count': s.attendance_count,
         'Pending Days': s.pending_days,
         'Objection Details': s.objection_details,
+        'Bank Name': s.bank_name || '',
+        'Bank Acc': s.bank_acc || '',
+        'IFSC': s.ifsc || '',
+        'Fee Amount': s.fee_amount || s.fee_receipt_amount || '',
         'Submit Date': s.submit_date,
         'Institute': s.institute || 'A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT'
     }));
@@ -885,13 +905,14 @@ function exportToExcel() {
 // CSV Export
 function exportToCSV() {
     const filtered = getFilteredStudents();
-    const headers = ['Sr No', 'Academic Year', 'Course', 'Year', 'Student Name', 'Mobile Number', 'Application ID', 'Caste', 'Current Status', 'Attendance', 'Pending Days', 'Objection Remarks', 'Submit Date'];
+    const headers = ['Sr No', 'Academic Year', 'Course', 'Year', 'Student Name', 'Father Name', 'Mobile Number', 'Application ID', 'Caste', 'Current Status', 'Attendance', 'Pending Days', 'Objection Remarks', 'Bank', 'IFSC', 'Submit Date'];
     const rows = filtered.map((s, idx) => [
         idx + 1,
         `"${s.academic_year || ''}"`,
         '"BHM"',
         `"${s.year_of_study || ''}"`,
         `"${(s.student_name || '').replace(/"/g, '""')}"`,
+        `"${(s.father_name || '').replace(/"/g, '""')}"`,
         `"${s.mobile_number || ''}"`,
         `"${s.application_id || ''}"`,
         `"${s.caste_category || ''}"`,
@@ -899,6 +920,8 @@ function exportToCSV() {
         s.attendance_count ?? 0,
         s.pending_days ?? 0,
         `"${(s.objection_details || '').replace(/"/g, '""')}"`,
+        `"${s.bank_name || ''}"`,
+        `"${s.ifsc || ''}"`,
         `"${s.submit_date || ''}"`
     ]);
 
@@ -949,6 +972,7 @@ function handleExcelUpload(e) {
                     academic_year: getVal('academic year', 'year', 'session') || '2025-26',
                     submit_date: getVal('submit date', 'date', 'application date') || new Date().toLocaleDateString('en-IN'),
                     student_name: String(getVal('student name', 'name', 'vidyarthi') || 'Unknown').trim(),
+                    father_name: String(getVal('father name', 'father', 'pita') || '').trim(),
                     mobile_number: String(getVal('mobile', 'phone', 'contact') || '').replace(/[^0-9]/g, ''),
                     application_id: String(getVal('application id', 'app id', 'scholarship id') || `APP-${Date.now()}-${index}`).trim(),
                     year_of_study: getVal('year of study', 'study year') || 'YEAR 1',
@@ -997,11 +1021,11 @@ function handleExcelUpload(e) {
     e.target.value = '';
 }
 
-// Reset to Default Screenshot Data
+// Reset to Default Screenshot & PDF Data
 function resetToDefaultData() {
     Swal.fire({
         title: 'Reset to Original Data?',
-        text: 'This will restore all 41 student records extracted from the Samaj Kalyan portal screenshots (2024-25 & 2025-26). Any manual edits will be overwritten.',
+        text: 'This will restore all 41 student records enriched with official Samaj Kalyan PDF data. Any manual edits will be overwritten.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#4f46e5',

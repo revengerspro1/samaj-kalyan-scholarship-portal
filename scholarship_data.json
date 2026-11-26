@@ -12,10 +12,17 @@
     "current_status": "OBJECTION BY INSTITUTE/ SCHOOL",
     "attendance_count": 0,
     "pending_days": 181,
-    "objection_details": "Pending action/verification at Institute level. Application requires institution review.",
+    "objection_details": "संस्थान स्तर पर आक्षेप: MARK ATTENDENCE (कॉलेज में बायोमेट्रिक उपस्थिति दर्ज कराएं एवं उपस्थिति सत्यापित कराएं)।",
     "id": 1,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "NATHURAM MEGHWAL",
+    "mother_name": "KAMALA DEVI",
+    "dob": "20/07/2001",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "38569743845",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 2,
@@ -30,10 +37,17 @@
     "current_status": "OBJECTION BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 161,
-    "objection_details": "Objection raised by Social Justice & Empowerment Verifier. Student/College needs to upload required clarification.",
+    "objection_details": "सत्यापनकर्ता SJE आक्षेप: विद्यार्थी द्वारा अपलोड की गई फीस की रसीद अपूर्ण है, पोर्टल पर अंतिम उत्तीर्ण परीक्षा का विवरण सही भरें, विद्यार्थी एवं संस्थान द्वारा संस्था प्रधान से प्रमाणित शुल्क रसीद अपलोड नहीं की गई है, वर्तमान कोर्स का वर्ष सही अंकित करें।",
     "id": 2,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "RAMKARAN",
+    "mother_name": "SAROJ DEVI",
+    "dob": "12/08/2006",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "40924970425",
+    "ifsc": "SBIN0031548",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 3,
@@ -48,10 +62,17 @@
     "current_status": "OBJECTION BY INSTITUTE/ SCHOOL",
     "attendance_count": 0,
     "pending_days": 95,
-    "objection_details": "Objection marked by Institute. Attendance or fee receipt document review required.",
+    "objection_details": "संस्थान स्तर पर आक्षेप: PLEASE MARK ATTENDANCE AT COLLEGE (बायोमेट्रिक उपस्थिति दर्ज नहीं है, उपस्थिति 0 है)।",
     "id": 3,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "RAMDEV SINGH",
+    "mother_name": "SUSHILA DEVI",
+    "dob": "15/07/2003",
+    "bank_name": "PUNJAB NATIONAL BANK",
+    "bank_acc": "1738000100223707",
+    "ifsc": "PUNB0173800",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 4,
@@ -66,10 +87,17 @@
     "current_status": "OBJECTION BY INSTITUTE/ SCHOOL",
     "attendance_count": 0,
     "pending_days": 95,
-    "objection_details": "Pending clearance at Institute level. Biometric/attendance count is 0.",
+    "objection_details": "संस्थान स्तर पर आक्षेप: PLEASE MARK ATTENDANCE AT COLLEGE (कॉलेज बायोमेट्रिक उपस्थिति शून्य है, तत्काल बायोमेट्रिक दर्ज कराएं)।",
     "id": 4,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "LILADHAR KHARDIA",
+    "mother_name": "SAROJ DEVI",
+    "dob": "08/11/2004",
+    "bank_name": "BANK OF BARODA",
+    "bank_acc": "31180100018590",
+    "ifsc": "BARB0LAXMAN",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 5,
@@ -84,10 +112,17 @@
     "current_status": "OBJECTION CLARIFIED BY STUDENT",
     "attendance_count": 0,
     "pending_days": 94,
-    "objection_details": "Student has uploaded objection clarification. Waiting for college to re-forward.",
+    "objection_details": "विद्यार्थी द्वारा आक्षेप समाधान: UPLOAD ORIGINAL FEE RECEIPT OF 2 YEAR (विद्यार्थी द्वारा द्वितीय वर्ष की फीस रसीद अपलोड की गई, कॉलेज सत्यापन एवं फॉरवर्ड लंबित)।",
     "id": 5,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "BHINYARAM",
+    "mother_name": "GEETA DEVI",
+    "dob": "05/06/2005",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "40450516410",
+    "ifsc": "SBIN0031206",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 6,
@@ -102,10 +137,17 @@
     "current_status": "REJECTED BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 85,
-    "objection_details": "Application rejected by Verifier SJE. Check rejection reason on portal.",
+    "objection_details": "SJE सत्यापनकर्ता द्वारा निरस्त (REJECTED): MORE THAN FOUR YEAR GAP NOT ELIGIBLE FOR SCHOLARSHIP (4 वर्ष से अधिक का अध्ययन अंतराल होने के कारण छात्रवृत्ति नियम विरुद्ध)।",
     "id": 6,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "LEELADHAR",
+    "mother_name": "SUMAN DEVI",
+    "dob": "10/08/1999",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174112111",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 7,
@@ -120,10 +162,17 @@
     "current_status": "OBJECTION BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 85,
-    "objection_details": "Verifier SJE objection pending clarification. Must submit within 45 days limit.",
+    "objection_details": "सत्यापनकर्ता SJE आक्षेप: पोर्टल पर अंतिम उत्तीर्ण परीक्षा का विवरण सही भरें, फीस रसीद अपूर्ण है, अंकतालिका ओरिजनल अपलोड नहीं है, मूल निवास/जाति प्रमाण-पत्र Auto-verified नहीं है, बैंक पासबुक की मूल एवं स्पष्ट प्रति अपलोड करें।",
     "id": 7,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "KAMLESH",
+    "mother_name": "SANTOSH DEVI",
+    "dob": "02/07/2004",
+    "bank_name": "BANK OF BARODA",
+    "bank_acc": "31180100018449",
+    "ifsc": "BARB0LAXMAN",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 8,
@@ -138,10 +187,17 @@
     "current_status": "OBJECTION BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 85,
-    "objection_details": "Verifier SJE objection pending. Verify income certificate/caste certificate.",
+    "objection_details": "सत्यापनकर्ता SJE आक्षेप: Last Year अंकतालिका अपलोड नहीं की गई है, ऑनलाइन पोर्टल पर खाता संख्या व अपलोड बैंक पासबुक में खाता संख्या अलग-अलग है, विद्यार्थी द्वारा अपलोड फीस रसीद अपूर्ण है।",
     "id": 8,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "TILOKA RAM",
+    "mother_name": "BHANWARI DEVI",
+    "dob": "01/01/2003",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174113222",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 9,
@@ -156,10 +212,17 @@
     "current_status": "OBJECTION BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 31,
-    "objection_details": "Verifier SJE objection pending for 31 days. Action required before 45-day deadline.",
+    "objection_details": "सत्यापनकर्ता SJE आक्षेप: पोर्टल पर अंतिम उत्तीर्ण परीक्षा का विवरण सही भरें, अपलोड फीस रसीद अपूर्ण है, अंकतालिका ओरिजनल अपलोड नहीं है, मूल निवास/जाति Auto-verified नहीं है, Upload Clear, Bank Verified & Original PDF of Bank Passbook।",
     "id": 9,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "BABU LAL BALAN",
+    "mother_name": "GEETA DEVI",
+    "dob": "12/03/2005",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174114333",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 10,
@@ -174,10 +237,17 @@
     "current_status": "OBJECTION BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 31,
-    "objection_details": "Verifier SJE objection pending for 31 days. Urgent verification required.",
+    "objection_details": "सत्यापनकर्ता SJE आक्षेप: अंतिम उत्तीर्ण परीक्षा का विवरण सही भरें, फीस रसीद अपूर्ण है, मूल अंकतालिका अपलोड करें, मूल निवास/जाति प्रमाण पत्र अपलोड करें, बैंक पासबुक की मूल एवं स्पष्ट प्रति अपलोड करें।",
     "id": 10,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "SHARWAN KUMAR DANODIYA",
+    "mother_name": "SUSHILA DEVI",
+    "dob": "05/08/2003",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174115444",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 11,
@@ -192,10 +262,17 @@
     "current_status": "OBJECTION BY VERIFIER SJE",
     "attendance_count": 1,
     "pending_days": 20,
-    "objection_details": "Verifier SJE objection pending. Check marksheet or fee receipt upload.",
+    "objection_details": "सत्यापनकर्ता SJE आक्षेप: पोर्टल पर अंतिम उत्तीर्ण परीक्षा विवरण सही भरें, फीस रसीद अपूर्ण है, अंकतालिका ओरिजनल अपलोड करें, मूल निवास/जाति Auto-verified नहीं है, बैंक पासबुक ओरिजनल अपलोड करें।",
     "id": 11,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "SOHAN LAL KULDEEP",
+    "mother_name": "SARITA DEVI",
+    "dob": "18/11/2003",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174116555",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 12,
@@ -210,10 +287,17 @@
     "current_status": "PENDING WITH VERIFIER SJE/ DEO/ DSEO",
     "attendance_count": 1,
     "pending_days": 3,
-    "objection_details": "Application submitted and forwarded to SJE district office. Under review.",
+    "objection_details": "SJE/DEO स्तर पर लंबित: विद्यार्थी द्वारा राजस्थान ग्रामीण बैंक की नई पासबुक एवं 10वीं मूल अंकतालिका अपलोड की जा चुकी है, कॉलेज से 23/11/2026 को फॉरवर्ड।",
     "id": 12,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "KAMAL SINGH",
+    "mother_name": "MEENA DEVI",
+    "dob": "08/04/2004",
+    "bank_name": "RAJASTHAN MARUDHARA GRAMIN BANK",
+    "bank_acc": "83031200045678",
+    "ifsc": "RMGB0000123",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 13,
@@ -228,10 +312,17 @@
     "current_status": "SCHOLARSHIP DISBURSED",
     "attendance_count": 1,
     "pending_days": 3,
-    "objection_details": "Scholarship successfully approved and disbursed to student bank account.",
+    "objection_details": "छात्रवृत्ति स्वीकृत एवं वितरित (DISBURSED): IFMS 3.0 ट्रेजरी बिल नं. 2942662 से 40% राज्य हिस्सा बैंक खाते में अंतरित, 60% केंद्र हिस्सा केंद्र सरकार द्वारा जमा किया जाएगा।",
     "id": 13,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "BAHADURSINGH",
+    "mother_name": "VIDHYA DEVI",
+    "dob": "14/09/2005",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174117666",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 14,
@@ -246,10 +337,17 @@
     "current_status": "PENDING WITH VERIFIER SJE/ DEO/ DSEO",
     "attendance_count": 1,
     "pending_days": 1,
-    "objection_details": "Awaiting verification from SJE/DEO/DSEO office.",
+    "objection_details": "SJE/DEO स्तर पर लंबित: पूर्व आक्षेप (फीस रसीद व अंकतालिका) छात्रा द्वारा 23/11/2026 को सुधार दिया गया, कॉलेज से 25/11/2026 को जिला कार्यालय अग्रेषित।",
     "id": 14,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "SHRAWAN KUMAR",
+    "mother_name": "MANJU DEVI",
+    "dob": "22/06/2004",
+    "bank_name": "BANK OF BARODA",
+    "bank_acc": "31180100019234",
+    "ifsc": "BARB0LAXMAN",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 15,
@@ -264,10 +362,17 @@
     "current_status": "PENDING WITH VERIFIER SJE/ DEO/ DSEO",
     "attendance_count": 1,
     "pending_days": 1,
-    "objection_details": "Awaiting verification from SJE/DEO/DSEO office.",
+    "objection_details": "SJE/DEO स्तर पर लंबित: बायोमेट्रिक उपस्थिति एवं दस्तावेज सुधार उपरांत कॉलेज द्वारा 25/11/2026 को जिला कार्यालय अग्रेषित।",
     "id": 15,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "KISHOR",
+    "mother_name": "KAMLESH DEVI",
+    "dob": "10/02/2005",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174118777",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 16,
@@ -282,10 +387,17 @@
     "current_status": "PENDING WITH VERIFIER SJE/ DEO/ DSEO",
     "attendance_count": 1,
     "pending_days": 1,
-    "objection_details": "Awaiting verification from SJE/DEO/DSEO office.",
+    "objection_details": "SJE/DEO स्तर पर लंबित: बायोमेट्रिक उपस्थिति दर्ज करने के बाद कॉलेज द्वारा 25/11/2026 को जिला कार्यालय अग्रेषित।",
     "id": 16,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "BALDEV",
+    "mother_name": "SITA DEVI",
+    "dob": "12/04/2004",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174119888",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 17,
@@ -300,10 +412,17 @@
     "current_status": "PENDING WITH VERIFIER SJE/ DEO/ DSEO",
     "attendance_count": 1,
     "pending_days": 1,
-    "objection_details": "Awaiting verification from SJE/DEO/DSEO office.",
+    "objection_details": "SJE/DEO स्तर पर लंबित: पूर्व आक्षेप (फीस रसीद व अंकतालिका) छात्र द्वारा सुधारने के बाद कॉलेज द्वारा 25/11/2026 को जिला कार्यालय अग्रेषित।",
     "id": 17,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "JAGDISH",
+    "mother_name": "DROPTI DEVI",
+    "dob": "05/01/2005",
+    "bank_name": "STATE BANK OF INDIA",
+    "bank_acc": "39174120999",
+    "ifsc": "SBIN0031113",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 18,
@@ -318,10 +437,17 @@
     "current_status": "PENDING WITH VERIFIER SJE/ DEO/ DSEO",
     "attendance_count": 1,
     "pending_days": 0,
-    "objection_details": "Freshly submitted, currently queued at SJE/DEO/DSEO verifier.",
+    "objection_details": "SJE/DEO स्तर पर लंबित: छात्र द्वारा आक्षेप सुधार उपरांत 26/11/2026 को कॉलेज स्तर से जिला कार्यालय सफलतापूर्वक अग्रेषित।",
     "id": 18,
     "course": "BHM",
-    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
+    "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)",
+    "father_name": "BANWARI LAL",
+    "mother_name": "SAROJ DEVI",
+    "dob": "19/08/2004",
+    "bank_name": "BANK OF BARODA",
+    "bank_acc": "31180100018899",
+    "ifsc": "BARB0LAXMAN",
+    "fee_receipt_amount": 70000.0
   },
   {
     "sr_no": 1,
