@@ -736,7 +736,7 @@ async function handleDashboardPage() {
         state.searchRetries = 1;
         saveState();
         triggerNativeClick(getSearchButton() || searchBtn);
-        setTimeout(runScraperLoop, 2500);
+        setTimeout(runScraperLoop, 6000);
         return;
     }
 
@@ -747,7 +747,7 @@ async function handleDashboardPage() {
         state.searchRetries = 1;
         saveState();
         triggerNativeClick(getSearchButton() || searchBtn);
-        setTimeout(runScraperLoop, 2500);
+        setTimeout(runScraperLoop, 6000);
         return;
     }
 
@@ -755,8 +755,8 @@ async function handleDashboardPage() {
     const table = getStudentTable();
     if (!table) {
         const retries = state.lastSearchedSession === targetYear ? (state.searchRetries || 0) : 0;
-        if (retries >= 2) {
-            // Already clicked search twice for this session and table is still not present: no records for this year!
+        if (retries >= 3) {
+            // Already clicked search 3 times for this session and table is still not present: no records for this year!
             setHudStatus(`No applications found for ${targetYear}. Moving to next session.`);
             await sleep(1500);
             state.currentSessionIndex++;
@@ -776,7 +776,7 @@ async function handleDashboardPage() {
         saveState();
         setHudStatus(`Clicking Search to load records for ${targetYear} (Attempt ${state.searchRetries})...`);
         triggerNativeClick(getSearchButton() || searchBtn);
-        setTimeout(runScraperLoop, 2500);
+        setTimeout(runScraperLoop, 6000);
         return;
     }
 
@@ -787,7 +787,7 @@ async function handleDashboardPage() {
         if (targetPageBtn) {
             setHudStatus(`Navigating to table page ${state.currentPage}...`);
             triggerNativeClick(targetPageBtn);
-            setTimeout(runScraperLoop, 2500);
+            setTimeout(runScraperLoop, 6000);
             return;
         }
     }
@@ -853,7 +853,7 @@ async function handleDashboardPage() {
             state.waitingForReturn = false;
             saveState();
             triggerNativeClick(nextPageBtn);
-            setTimeout(runScraperLoop, 2500);
+            setTimeout(runScraperLoop, 6000);
             return;
         } else {
             // Done with all pages for this Academic Session!
@@ -1003,7 +1003,10 @@ function downloadBlob(blob, filename) {
 }
 
 // Main execution loop
+let loopRunning = false;
 async function runScraperLoop() {
+    if (loopRunning) return;
+    loopRunning = true;
     try {
         try {
             const freshState = JSON.parse(localStorage.getItem(STORAGE_KEY_STATE) || 'null');
@@ -1038,6 +1041,8 @@ async function runScraperLoop() {
         console.error("[Extension Loop Error]:", err);
         setHudStatus("Retrying step in 2 seconds...");
         setTimeout(runScraperLoop, 2000);
+    } finally {
+        loopRunning = false;
     }
 }
 
