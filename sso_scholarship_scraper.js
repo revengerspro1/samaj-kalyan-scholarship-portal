@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rajasthan Samaj Kalyan Scholarship Auto-Scraper (2022-2027)
 // @namespace    https://github.com/revengerspro1/samaj-kalyan-scholarship-portal
-// @version      3.5
+// @version      4.0
 // @description  Automates student form extraction, biometric attendance, and audit trail extraction across all sessions (2022-23 to 2026-27) on sjmsnew.rajasthan.gov.in
 // @author       A K International College of Hotel Management, Laxmangarh (Sikar)
 // @match        https://sjmsnew.rajasthan.gov.in/scholarship/*
@@ -12,32 +12,23 @@
 
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP PORTAL AUTO-EXTRACTOR v3.5 (2022-2027)
+ * SAMAJ KALYAN SCHOLARSHIP PORTAL AUTO-EXTRACTOR v4.0
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
 (function () {
-    console.log("%c[SSO Scraper v3.5] Initializing Samaj Kalyan Auto-Extractor (2022-2027)...", "color: #4f46e5; font-size: 16px; font-weight: bold;");
+    console.log("%c[SSO Scraper v4.0] Initializing Samaj Kalyan Auto-Extractor (2022-2027)...", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
-    // ==========================================
-    // 0. NEUTRALIZE PORTAL'S ANTI-DEBUGGER
-    // ==========================================
-    try {
-        if (typeof window.detectDevTool === 'function') {
-            window.detectDevTool = function () { return false; };
-        }
-    } catch (e) {}
-
-    // Safe dialog overrides
+    // Override alert & confirm
     try {
         window.alert = function (msg) {
-            console.log("[Auto-Dismissed Alert]:", msg);
+            console.log("[Auto-Dismissed Native Alert]:", msg);
             return true;
         };
         window.confirm = function (msg) {
-            console.log("[Auto-Dismissed Confirm]:", msg);
+            console.log("[Auto-Dismissed Native Confirm]:", msg);
             return true;
         };
         window.prompt = function () { return null; };
@@ -61,8 +52,9 @@
             currentSessionIndex: 0,
             currentPage: 1,
             currentRowIndex: 0,
-            totalProcessed: 0,
-            startTime: Date.now()
+            waitingForReturn: false,
+            lastActionTime: Date.now(),
+            totalProcessed: 0
         };
         saveState();
     }
@@ -96,7 +88,13 @@
         );
 
         if (idx >= 0) {
-            existing[idx] = Object.assign(existing[idx], record);
+            const prev = existing[idx];
+            for (const k of Object.keys(record)) {
+                if (record[k] !== undefined && record[k] !== '' && record[k] !== null) {
+                    prev[k] = record[k];
+                }
+            }
+            existing[idx] = prev;
         } else {
             existing.push(record);
         }
@@ -104,10 +102,10 @@
         updateHudStats();
     }
 
-    // High-frequency popup watcher: auto-clicks OK on "IMPORTANT INFORMATION" and any confirmation popups
+    // Auto-dismiss popup watcher (200ms)
     setInterval(() => {
         dismissAllPopups();
-    }, 250);
+    }, 200);
 
     function dismissAllPopups() {
         try {
@@ -148,11 +146,38 @@
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    // ==========================================
-    // 1. SMART ELEMENT FINDERS (GUARANTEED MATCH)
-    // ==========================================
+    function triggerNativeClick(el) {
+        if (!el) return false;
+
+        const href = el.getAttribute('href') || (el.closest('a') ? el.closest('a').getAttribute('href') : '') || '';
+        if (href.includes('__doPostBack')) {
+            const m = href.match(/__doPostBack\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
+            if (m && typeof window.__doPostBack === 'function') {
+                console.log("[Native Trigger] Directly invoking window.__doPostBack:", m[1], m[2]);
+                window.__doPostBack(m[1], m[2] || '');
+                return true;
+            }
+        }
+
+        const onclick = el.getAttribute('onclick') || '';
+        if (onclick.includes('__doPostBack')) {
+            const m = onclick.match(/__doPostBack\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
+            if (m && typeof window.__doPostBack === 'function') {
+                console.log("[Native Trigger] Directly invoking window.__doPostBack from onclick:", m[1]);
+                window.__doPostBack(m[1], m[2] || '');
+                return true;
+            }
+        }
+
+        try {
+            el.click();
+            return true;
+        } catch (e) {}
+
+        return false;
+    }
+
     function getAcademicYearSelect() {
-        // Match by option values/text containing "2022-23" or "2024-25"
         const selects = Array.from(document.querySelectorAll('select'));
         for (const s of selects) {
             const txt = s.innerText || '';
@@ -160,9 +185,6 @@
                 return s;
             }
         }
-        // Match by id or name
-        const direct = document.querySelector('select[id*="Acad"], select[name*="Acad"], select[id*="Session"], select[name*="Session"], select[id*="Year"], select[name*="Year"]');
-        if (direct) return direct;
         return selects[0] || null;
     }
 
@@ -180,10 +202,8 @@
     }
 
     function getSearchButton() {
-        // Direct ID/value match
         const direct = document.querySelector('input[id*="Search"], button[id*="Search"], input[value="Search"], input[value="खोजें"]');
         if (direct) return direct;
-        // Search by button text
         const candidates = Array.from(document.querySelectorAll('input[type="button"], input[type="submit"], button, a, div[role="button"]'));
         for (const b of candidates) {
             const val = (b.value || b.innerText || '').trim();
@@ -208,16 +228,16 @@
     }
 
     function getEyeButton(row) {
-        const eyeIcon = row.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
-        if (eyeIcon) {
-            return eyeIcon.closest('a') || eyeIcon;
-        }
-        const lnk = row.querySelector('a[id*="View"], a[id*="lnkView"], a[title*="View"], a[title*="देखें"]');
-        if (lnk) return lnk;
         const cells = row.querySelectorAll('td');
         if (cells.length > 0) {
-            const lastCell = cells[cells.length - 1];
-            const links = lastCell.querySelectorAll('a');
+            const actionCell = cells[cells.length - 1];
+            const eyeIcon = actionCell.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
+            if (eyeIcon) {
+                return eyeIcon.closest('a') || eyeIcon;
+            }
+            const lnk = actionCell.querySelector('a[id*="View"], a[id*="lnkView"], a[title*="View"], a[title*="देखें"]');
+            if (lnk) return lnk;
+            const links = actionCell.querySelectorAll('a, button, input[type="image"]');
             if (links.length > 0) return links[0];
         }
         return null;
@@ -225,18 +245,10 @@
 
     function getCloseButton(doc) {
         const root = doc || document;
-        const direct = root.querySelector('input[id*="btnClose"], button[id*="btnClose"], a[id*="btnClose"], input[id*="btnBack"], button[id*="btnBack"]');
+        const direct = root.querySelector('input[id*="btnClose"], button[id*="btnClose"], a[id*="btnClose"], input[id*="btnBack"], button[id*="btnBack"], input[value="Close"], input[value="बंद"]');
         if (direct) return direct;
         const allBtns = Array.from(root.querySelectorAll('input[type="button"], input[type="submit"], button, a.btn, a'));
         return allBtns.find(b => /close|बंद|back|वापस/i.test(b.innerText || b.value || ''));
-    }
-
-    function getAuditTable(doc) {
-        const root = doc || document;
-        const direct = root.querySelector('table[id*="Audit"], table[id*="gvAudit"], table[id*="gvStatus"]');
-        if (direct) return direct;
-        const tables = Array.from(root.querySelectorAll('table'));
-        return tables.find(t => /Status Change|Audit Trail|आक्षेप/i.test(t.innerText));
     }
 
     function getNextPageLink(doc) {
@@ -250,9 +262,19 @@
         return null;
     }
 
-    // ==========================================
-    // 2. ON-SCREEN HUD OVERLAY
-    // ==========================================
+    function getVisibleModalForm() {
+        const modals = Array.from(document.querySelectorAll('.modal, div[id*="Modal"], div[id*="pnlView"], div[id*="divView"], div[id*="popup"]'));
+        for (const m of modals) {
+            if (isVisible(m)) {
+                const txt = m.innerText || '';
+                if (txt.includes('Father Name') || txt.includes('पिता का नाम') || txt.includes('Jan aadhar') || txt.includes('Bank Name')) {
+                    return m;
+                }
+            }
+        }
+        return null;
+    }
+
     function createOrUpdateHud() {
         let hud = document.getElementById('sso_auto_scraper_hud');
         if (!hud) {
@@ -262,7 +284,7 @@
                 position: fixed;
                 top: 15px;
                 right: 15px;
-                width: 370px;
+                width: 380px;
                 background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
                 color: #ffffff;
                 border: 2px solid #6366f1;
@@ -284,7 +306,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3730a3; padding-bottom: 8px; margin-bottom: 10px;">
                 <div style="font-weight: 800; font-size: 13px; color: #a5b4fc; display: flex; align-items: center; gap: 6px;">
                     <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'}; box-shadow: 0 0 8px ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                    Samaj Kalyan Auto-Scraper v3.5
+                    Samaj Kalyan Auto-Scraper v4.0
                 </div>
                 <div style="font-size: 10px; background: #312e81; padding: 2px 8px; border-radius: 6px; color: #c7d2fe; font-weight: bold;">BHM 2022-2027</div>
             </div>
@@ -302,7 +324,7 @@
 
             <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid #3730a3; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 11px;">
                 <div style="color: #94a3b8; font-size: 10px; margin-bottom: 2px; font-weight: bold;">LIVE STATUS:</div>
-                <div id="hudStatusMsg" style="color: #e2e8f0; font-weight: 500; min-height: 16px;">Scanning portal...</div>
+                <div id="hudStatusMsg" style="color: #e2e8f0; font-weight: 500; min-height: 16px;">Running auto-extraction...</div>
             </div>
 
             <div style="display: flex; gap: 6px;">
@@ -310,7 +332,7 @@
                     ${state.isPaused ? '▶ Resume' : '⏸ Pause'}
                 </button>
                 <button id="hudDownloadData" style="flex: 1.3; padding: 7px 10px; border-radius: 8px; border: none; background: #059669; color: white; font-weight: 700; font-size: 11px; cursor: pointer;">
-                    📥 Export All Data
+                    📥 Export Master Data
                 </button>
                 <button id="hudResetData" style="padding: 7px 10px; border-radius: 8px; border: 1px solid #dc2626; background: rgba(220, 38, 38, 0.2); color: #fca5a5; font-size: 11px; cursor: pointer;" title="Reset State to 2022-23">
                     ↺
@@ -359,11 +381,9 @@
         if (el) el.innerText = `${getScrapedData().length} Forms`;
     }
 
-    // ==========================================
-    // 3. STUDENT FORM EXTRACTOR (ViewStudentInstitute.aspx)
-    // ==========================================
-    function extractCurrentFormFields(doc) {
-        const text = doc.body.innerText || '';
+    function extractCurrentFormFields(container) {
+        const root = container || document;
+        const text = (root.body ? root.body.innerText : root.innerText) || '';
 
         const getVal = (regex) => {
             const m = text.match(regex);
@@ -398,7 +418,8 @@
 
         let auditTrail = [];
         let latestObjection = '';
-        const auditTable = getAuditTable(doc);
+        const tables = Array.from(root.querySelectorAll('table'));
+        const auditTable = tables.find(t => /Status Change|Audit Trail|आक्षेप/i.test(t.innerText));
         if (auditTable) {
             const rows = Array.from(auditTable.querySelectorAll('tr')).slice(1);
             for (const r of rows) {
@@ -461,7 +482,7 @@
             const formData = extractCurrentFormFields(document);
             if (formData && (formData.student_name || formData.application_id)) {
                 addStudentData(formData);
-                setHudStatus(`Extracted: ${formData.student_name} (${formData.application_id || 'Saved'})`);
+                setHudStatus(`Extracted: ${formData.student_name} (${formData.father_name ? 'Father: ' + formData.father_name : 'Saved'})`);
             }
         } catch (e) {
             console.error("Error extracting form:", e);
@@ -472,7 +493,7 @@
 
         const closeBtn = getCloseButton(document);
         if (closeBtn) {
-            closeBtn.click();
+            triggerNativeClick(closeBtn);
         } else {
             if (window.opener) {
                 window.close();
@@ -482,12 +503,45 @@
         }
     }
 
-    // ==========================================
-    // 4. DASHBOARD HANDLER (InstituteDashboard.aspx)
-    // ==========================================
     async function handleDashboardPage() {
         dismissAllPopups();
 
+        // 1. Check if an inline modal student form is currently open
+        const modalForm = getVisibleModalForm();
+        if (modalForm) {
+            setHudStatus("Extracting form from open modal...");
+            await sleep(800);
+            try {
+                const formData = extractCurrentFormFields(modalForm);
+                if (formData && (formData.student_name || formData.application_id)) {
+                    addStudentData(formData);
+                    setHudStatus(`Extracted: ${formData.student_name} (${formData.father_name})`);
+                }
+            } catch (e) {}
+
+            const closeBtn = getCloseButton(modalForm);
+            if (closeBtn) triggerNativeClick(closeBtn);
+            await sleep(1000);
+            dismissAllPopups();
+
+            state.currentRowIndex++;
+            state.waitingForReturn = false;
+            saveState();
+            setTimeout(runScraperLoop, 1000);
+            return;
+        }
+
+        // 2. If we just returned from ViewStudentInstitute.aspx, advance row pointer now!
+        if (state.waitingForReturn) {
+            console.log(`[Dashboard] Returned from form! Advancing row pointer from ${state.currentRowIndex} to ${state.currentRowIndex + 1}`);
+            state.currentRowIndex++;
+            state.waitingForReturn = false;
+            saveState();
+            await sleep(1000);
+            dismissAllPopups();
+        }
+
+        // 3. Check if all target sessions are done
         if (state.currentSessionIndex >= TARGET_SESSIONS.length) {
             setHudStatus("🎉 All sessions (2022-2027) completed successfully!");
             state.isRunning = false;
@@ -502,12 +556,11 @@
         const searchBtn = getSearchButton();
 
         if (!yearSelect) {
-            setHudStatus("Academic Year dropdown not found yet. Retrying in 2 seconds...");
+            setHudStatus("Looking for Academic Session dropdown...");
             setTimeout(runScraperLoop, 2000);
             return;
         }
 
-        // Check if current selected year matches targetYear
         const currentSelectedYear = yearSelect.options[yearSelect.selectedIndex]?.text || '';
         if (!currentSelectedYear.includes(targetYear)) {
             setHudStatus(`Selecting Academic Session: ${targetYear}...`);
@@ -526,6 +579,8 @@
                 console.warn(`Year ${targetYear} not found in dropdown. Moving to next session.`);
                 state.currentSessionIndex++;
                 state.currentRowIndex = 0;
+                state.currentPage = 1;
+                state.waitingForReturn = false;
                 saveState();
                 setTimeout(runScraperLoop, 1000);
                 return;
@@ -544,18 +599,19 @@
             await sleep(800);
             if (searchBtn) {
                 setHudStatus(`Clicking Search for ${targetYear}...`);
-                searchBtn.click();
+                triggerNativeClick(searchBtn);
             }
             return;
         }
 
-        // Table locate
         const table = getStudentTable();
         if (!table) {
             setHudStatus(`No applications found for ${targetYear}. Moving to next year.`);
             await sleep(1500);
             state.currentSessionIndex++;
             state.currentRowIndex = 0;
+            state.currentPage = 1;
+            state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
@@ -567,15 +623,16 @@
             await sleep(1500);
             state.currentSessionIndex++;
             state.currentRowIndex = 0;
+            state.currentPage = 1;
+            state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
         }
 
-        // Pre-extract visible rows into memory
         preExtractTableRows(rows, targetYear);
 
-        setHudStatus(`Found ${rows.length} records for ${targetYear}. Processing record #${state.currentRowIndex + 1}...`);
+        setHudStatus(`Session ${targetYear}: Processing record #${state.currentRowIndex + 1} of ${rows.length}...`);
 
         if (state.currentRowIndex >= rows.length) {
             const nextPageBtn = getNextPageLink(document);
@@ -583,15 +640,17 @@
                 setHudStatus(`Moving to page ${state.currentPage + 1}...`);
                 state.currentPage++;
                 state.currentRowIndex = 0;
+                state.waitingForReturn = false;
                 saveState();
-                nextPageBtn.click();
+                triggerNativeClick(nextPageBtn);
                 return;
             } else {
-                setHudStatus(`Completed all records for ${targetYear}! Advancing to next session...`);
+                setHudStatus(`Completed session ${targetYear}! Advancing to next session...`);
                 await sleep(1500);
                 state.currentSessionIndex++;
                 state.currentPage = 1;
                 state.currentRowIndex = 0;
+                state.waitingForReturn = false;
                 saveState();
                 setTimeout(runScraperLoop, 1000);
                 return;
@@ -609,17 +668,24 @@
             return;
         }
 
-        state.currentRowIndex++;
+        state.waitingForReturn = true;
+        state.lastActionTime = Date.now();
         saveState();
 
-        setHudStatus(`Opening form for record #${state.currentRowIndex} of ${rows.length}...`);
+        setHudStatus(`Opening form for record #${state.currentRowIndex + 1}: ${targetRow.querySelectorAll('td')[3]?.innerText || ''}...`);
         await sleep(600);
 
-        if (eyeBtn.tagName === 'I') {
-            (eyeBtn.parentElement || eyeBtn).click();
-        } else {
-            eyeBtn.click();
-        }
+        triggerNativeClick(eyeBtn);
+
+        setTimeout(() => {
+            if (state.waitingForReturn && Date.now() - state.lastActionTime >= 7500) {
+                console.warn("[Timeout Fallback] Form did not open after 8 seconds. Advancing to next record.");
+                state.waitingForReturn = false;
+                state.currentRowIndex++;
+                saveState();
+                runScraperLoop();
+            }
+        }, 8000);
     }
 
     function preExtractTableRows(rows, academicYear) {
@@ -655,9 +721,6 @@
         }
     }
 
-    // ==========================================
-    // 5. EXPORT SCRAPED DATA (JSON & CSV)
-    // ==========================================
     function exportScrapedData() {
         const data = getScrapedData();
         if (data.length === 0) {
@@ -701,7 +764,7 @@
         const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map(r => r.join(','))].join('\n');
         downloadBlob(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }), `Samaj_Kalyan_Master_Data_${dateStamp}.csv`);
 
-        alert(`🎉 Success! Exported ${data.length} student records (2022-2027)!\nFiles have been saved to your Downloads folder.\nYou can now upload this JSON file directly into the portal!`);
+        alert(`🎉 Success! Exported ${data.length} student records (2022-2027)!\nFiles have been saved to your Downloads folder.`);
     }
 
     function downloadBlob(blob, filename) {
@@ -713,20 +776,17 @@
         document.body.removeChild(a);
     }
 
-    // ==========================================
-    // 6. RUN ENGINE
-    // ==========================================
     async function runScraperLoop() {
         try {
             createOrUpdateHud();
 
             if (state.isPaused) {
-                setHudStatus("Scraper paused. Click Resume to continue.");
+                setHudStatus("Scraper paused. Click Resume in on-screen HUD.");
                 return;
             }
 
             const url = window.location.href.toLowerCase();
-            const isFormPage = url.includes('viewstudentinstitute');
+            const isFormPage = url.includes('viewstudent') || url.includes('viewapplication') || url.includes('studentdetail');
             if (isFormPage) {
                 await handleFormPage();
                 return;
@@ -741,9 +801,9 @@
                 return;
             }
 
-            setHudStatus("Waiting for Scholarship Institute Dashboard page...");
+            setHudStatus("Waiting for Scholarship Institute Dashboard...");
         } catch (err) {
-            console.error("[SSO Scraper Loop Error]:", err);
+            console.error("[Extension Loop Error]:", err);
             setHudStatus("Retrying step in 2 seconds...");
             setTimeout(runScraperLoop, 2000);
         }
