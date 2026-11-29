@@ -1,14 +1,14 @@
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v2.0
+ * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v3.0 (MAIN WORLD)
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
-console.log("%c[Samaj Kalyan Extension v2.0] Active on Rajasthan SJE Scholarship Portal!", "color: #4f46e5; font-size: 15px; font-weight: bold;");
+console.log("%c[Samaj Kalyan Extension v3.0] Active in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
-// Safe dialog overrides so native alerts never pause automation
+// Safe dialog overrides so native alerts never block
 try {
     window.alert = function (msg) {
         console.log("[Auto-Dismissed Native Alert]:", msg);
@@ -39,10 +39,9 @@ if (!state) {
         currentSessionIndex: 0,
         currentPage: 1,
         currentRowIndex: 0,
-        pageSizeAdjusted: false,
-        waitingForForm: false,
-        totalProcessed: 0,
-        startTime: Date.now()
+        waitingForReturn: false,
+        lastActionTime: Date.now(),
+        totalProcessed: 0
     };
     saveState();
 }
@@ -50,9 +49,6 @@ if (!state) {
 function saveState() {
     try {
         sessionStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
-        if (chrome && chrome.storage && chrome.storage.local) {
-            chrome.storage.local.set({ scraper_state: state });
-        }
     } catch (e) {}
 }
 
@@ -67,9 +63,6 @@ function getScrapedData() {
 function saveScrapedData(data) {
     try {
         localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data));
-        if (chrome && chrome.storage && chrome.storage.local) {
-            chrome.storage.local.set({ scraped_students: data });
-        }
     } catch (e) {}
 }
 
@@ -82,7 +75,14 @@ function addStudentData(record) {
     );
 
     if (idx >= 0) {
-        existing[idx] = Object.assign(existing[idx], record);
+        // Deep merge: don't overwrite non-empty fields with empty ones
+        const prev = existing[idx];
+        for (const k of Object.keys(record)) {
+            if (record[k] !== undefined && record[k] !== '' && record[k] !== null) {
+                prev[k] = record[k];
+            }
+        }
+        existing[idx] = prev;
     } else {
         existing.push(record);
     }
@@ -90,7 +90,9 @@ function addStudentData(record) {
     updateHudStats();
 }
 
-// Continuous Popup Auto-Dismissal Watcher (clicks OK on IMPORTANT INFORMATION every 200ms)
+// ==========================================
+// AUTO-DISMISS POPUP MONITOR (200ms)
+// ==========================================
 setInterval(() => {
     dismissAllPopups();
 }, 200);
@@ -135,44 +137,47 @@ function sleep(ms) {
 }
 
 // ==========================================
-// SAFE SCRIPT & CLICK INJECTOR (MAIN WORLD EXECUTION)
+// NATIVE POSTBACK & CLICK TRIGGER
 // ==========================================
-function safeClick(element) {
-    if (!element) return;
+function triggerNativeClick(el) {
+    if (!el) return false;
 
-    // 1. If it has href="javascript:..." execute via script tag in main world
-    const href = element.getAttribute('href') || '';
-    if (href.toLowerCase().startsWith('javascript:')) {
-        const code = href.substring(11);
-        try {
-            const sc = document.createElement('script');
-            sc.textContent = code;
-            (document.head || document.documentElement).appendChild(sc);
-            sc.remove();
-            return;
-        } catch (e) {}
+    // Check if element has __doPostBack in href or onclick
+    const href = el.getAttribute('href') || (el.closest('a') ? el.closest('a').getAttribute('href') : '') || '';
+    if (href.includes('__doPostBack')) {
+        const m = href.match(/__doPostBack\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
+        if (m && typeof window.__doPostBack === 'function') {
+            console.log("[Native Trigger] Directly invoking window.__doPostBack:", m[1], m[2]);
+            window.__doPostBack(m[1], m[2] || '');
+            return true;
+        }
     }
 
-    // 2. If it has onclick="..." execute via script tag
-    const onclick = element.getAttribute('onclick') || '';
-    if (onclick) {
-        try {
-            const sc = document.createElement('script');
-            sc.textContent = onclick;
-            (document.head || document.documentElement).appendChild(sc);
-            sc.remove();
-        } catch (e) {}
+    const onclick = el.getAttribute('onclick') || '';
+    if (onclick.includes('__doPostBack')) {
+        const m = onclick.match(/__doPostBack\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
+        if (m && typeof window.__doPostBack === 'function') {
+            console.log("[Native Trigger] Directly invoking window.__doPostBack from onclick:", m[1]);
+            window.__doPostBack(m[1], m[2] || '');
+            return true;
+        }
     }
 
-    // 3. Direct click and MouseEvent dispatch
+    // Direct native click
     try {
-        element.click();
+        el.click();
+        return true;
     } catch (e) {}
 
+    // Fallback mouse events
     try {
-        const evt = new MouseEvent('click', { bubbles: true, cancelable: true, view: window });
-        element.dispatchEvent(evt);
+        el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        return true;
     } catch (e) {}
+
+    return false;
 }
 
 // Smart element finders
@@ -184,8 +189,6 @@ function getAcademicYearSelect() {
             return s;
         }
     }
-    const direct = document.querySelector('select[id*="Acad"], select[name*="Acad"], select[id*="Session"], select[name*="Session"], select[id*="Year"], select[name*="Year"]');
-    if (direct) return direct;
     return selects[0] || null;
 }
 
@@ -232,23 +235,24 @@ function getEyeButton(row) {
     const cells = row.querySelectorAll('td');
     if (cells.length > 0) {
         const actionCell = cells[cells.length - 1];
-        // Look for eye icon
+        // 1. Look for eye icon
         const eyeIcon = actionCell.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
         if (eyeIcon) {
             return eyeIcon.closest('a') || eyeIcon;
         }
-        // Fallback: first link in action cell is always View/Eye
+        // 2. Look for lnkView
+        const lnk = actionCell.querySelector('a[id*="View"], a[id*="lnkView"], a[title*="View"], a[title*="देखें"]');
+        if (lnk) return lnk;
+        // 3. Fallback: the first link in action column
         const links = actionCell.querySelectorAll('a, button, input[type="image"]');
-        if (links.length > 0) {
-            return links[0];
-        }
+        if (links.length > 0) return links[0];
     }
     return null;
 }
 
 function getCloseButton(doc) {
     const root = doc || document;
-    const direct = root.querySelector('input[id*="btnClose"], button[id*="btnClose"], a[id*="btnClose"], input[id*="btnBack"], button[id*="btnBack"]');
+    const direct = root.querySelector('input[id*="btnClose"], button[id*="btnClose"], a[id*="btnClose"], input[id*="btnBack"], button[id*="btnBack"], input[value="Close"], input[value="बंद"]');
     if (direct) return direct;
     const allBtns = Array.from(root.querySelectorAll('input[type="button"], input[type="submit"], button, a.btn, a'));
     return allBtns.find(b => /close|बंद|back|वापस/i.test(b.innerText || b.value || ''));
@@ -265,7 +269,6 @@ function getNextPageLink(doc) {
     return null;
 }
 
-// Check if an inline modal or iframe containing student form is visible on the current page
 function getVisibleModalForm() {
     const modals = Array.from(document.querySelectorAll('.modal, div[id*="Modal"], div[id*="pnlView"], div[id*="divView"], div[id*="popup"]'));
     for (const m of modals) {
@@ -289,7 +292,7 @@ function createOrUpdateHud() {
             position: fixed;
             top: 15px;
             right: 15px;
-            width: 370px;
+            width: 380px;
             background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
             color: #ffffff;
             border: 2px solid #6366f1;
@@ -311,7 +314,7 @@ function createOrUpdateHud() {
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3730a3; padding-bottom: 8px; margin-bottom: 10px;">
             <div style="font-weight: 800; font-size: 13px; color: #a5b4fc; display: flex; align-items: center; gap: 6px;">
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'}; box-shadow: 0 0 8px ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper v2.0
+                Samaj Kalyan Auto-Scraper v3.0
             </div>
             <div style="font-size: 10px; background: #312e81; padding: 2px 8px; border-radius: 6px; color: #c7d2fe; font-weight: bold;">Extension Active</div>
         </div>
@@ -424,7 +427,7 @@ function extractCurrentFormFields(container) {
     const current_status = getVal(/Current Status \(Date\/ Time\)\/[^\n]*\n([^\n\(]+)/i) ||
                            getVal(/Current Status\/[^\n]*\n([^\n]+)/i);
 
-    // Audit Trail Extraction (table containing status change and official objection remarks)
+    // Audit Trail
     let auditTrail = [];
     let latestObjection = '';
     const tables = Array.from(root.querySelectorAll('table'));
@@ -491,7 +494,7 @@ async function handleFormPage() {
         const formData = extractCurrentFormFields(document);
         if (formData && (formData.student_name || formData.application_id)) {
             addStudentData(formData);
-            setHudStatus(`Extracted: ${formData.student_name} (${formData.application_id || 'Saved'})`);
+            setHudStatus(`Extracted: ${formData.student_name} (${formData.father_name ? 'Father: ' + formData.father_name : 'Saved'})`);
         }
     } catch (e) {
         console.error("Error extracting form:", e);
@@ -502,7 +505,7 @@ async function handleFormPage() {
 
     const closeBtn = getCloseButton(document);
     if (closeBtn) {
-        safeClick(closeBtn);
+        triggerNativeClick(closeBtn);
     } else {
         if (window.opener) {
             window.close();
@@ -518,7 +521,7 @@ async function handleFormPage() {
 async function handleDashboardPage() {
     dismissAllPopups();
 
-    // Check if an inline modal student form is open right now
+    // 1. Check if an inline modal student form is currently open
     const modalForm = getVisibleModalForm();
     if (modalForm) {
         setHudStatus("Extracting form from open modal...");
@@ -527,18 +530,34 @@ async function handleDashboardPage() {
             const formData = extractCurrentFormFields(modalForm);
             if (formData && (formData.student_name || formData.application_id)) {
                 addStudentData(formData);
-                setHudStatus(`Extracted: ${formData.student_name}`);
+                setHudStatus(`Extracted: ${formData.student_name} (${formData.father_name})`);
             }
         } catch (e) {}
 
         const closeBtn = getCloseButton(modalForm);
-        if (closeBtn) safeClick(closeBtn);
+        if (closeBtn) triggerNativeClick(closeBtn);
         await sleep(1000);
         dismissAllPopups();
+
+        // Increment row index after completing form
+        state.currentRowIndex++;
+        state.waitingForReturn = false;
+        saveState();
         setTimeout(runScraperLoop, 1000);
         return;
     }
 
+    // 2. If we just returned from ViewStudentInstitute.aspx, increment row pointer now!
+    if (state.waitingForReturn) {
+        console.log(`[Dashboard] Returned from form! Advancing row pointer from ${state.currentRowIndex} to ${state.currentRowIndex + 1}`);
+        state.currentRowIndex++;
+        state.waitingForReturn = false;
+        saveState();
+        await sleep(1000);
+        dismissAllPopups();
+    }
+
+    // 3. Check if all target sessions are done
     if (state.currentSessionIndex >= TARGET_SESSIONS.length) {
         setHudStatus("🎉 All sessions (2022-2027) completed successfully!");
         state.isRunning = false;
@@ -558,6 +577,7 @@ async function handleDashboardPage() {
         return;
     }
 
+    // Check if Academic Session is selected
     const currentSelectedYear = yearSelect.options[yearSelect.selectedIndex]?.text || '';
     if (!currentSelectedYear.includes(targetYear)) {
         setHudStatus(`Selecting Academic Session: ${targetYear}...`);
@@ -577,6 +597,7 @@ async function handleDashboardPage() {
             state.currentSessionIndex++;
             state.currentRowIndex = 0;
             state.currentPage = 1;
+            state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
@@ -595,38 +616,9 @@ async function handleDashboardPage() {
         await sleep(800);
         if (searchBtn) {
             setHudStatus(`Clicking Search for ${targetYear}...`);
-            safeClick(searchBtn);
+            triggerNativeClick(searchBtn);
         }
         return;
-    }
-
-    // Try setting page size to 50 or 100 once per session
-    if (!state.pageSizeAdjusted) {
-        const selects = Array.from(document.querySelectorAll('select'));
-        for (const s of selects) {
-            const opts = Array.from(s.options).map(o => o.value || o.text);
-            if (opts.includes('10') && (opts.includes('50') || opts.includes('100'))) {
-                for (let i = 0; i < s.options.length; i++) {
-                    if (s.options[i].value === '50' || s.options[i].value === '100') {
-                        s.selectedIndex = i;
-                        s.dispatchEvent(new Event('change', { bubbles: true }));
-                        const onchange = s.getAttribute('onchange');
-                        if (onchange) {
-                            const sc = document.createElement('script');
-                            sc.textContent = onchange;
-                            (document.head || document.documentElement).appendChild(sc);
-                            sc.remove();
-                        }
-                        state.pageSizeAdjusted = true;
-                        saveState();
-                        await sleep(1500);
-                        return;
-                    }
-                }
-            }
-        }
-        state.pageSizeAdjusted = true;
-        saveState();
     }
 
     const table = getStudentTable();
@@ -636,7 +628,7 @@ async function handleDashboardPage() {
         state.currentSessionIndex++;
         state.currentRowIndex = 0;
         state.currentPage = 1;
-        state.pageSizeAdjusted = false;
+        state.waitingForReturn = false;
         saveState();
         setTimeout(runScraperLoop, 1000);
         return;
@@ -649,7 +641,7 @@ async function handleDashboardPage() {
         state.currentSessionIndex++;
         state.currentRowIndex = 0;
         state.currentPage = 1;
-        state.pageSizeAdjusted = false;
+        state.waitingForReturn = false;
         saveState();
         setTimeout(runScraperLoop, 1000);
         return;
@@ -658,7 +650,7 @@ async function handleDashboardPage() {
     // Pre-extract visible rows into memory
     preExtractTableRows(rows, targetYear);
 
-    setHudStatus(`Session ${targetYear}: Record #${state.currentRowIndex + 1} of ${rows.length}...`);
+    setHudStatus(`Session ${targetYear}: Processing record #${state.currentRowIndex + 1} of ${rows.length}...`);
 
     // Check if we reached the end of current page's rows
     if (state.currentRowIndex >= rows.length) {
@@ -667,8 +659,9 @@ async function handleDashboardPage() {
             setHudStatus(`Moving to page ${state.currentPage + 1}...`);
             state.currentPage++;
             state.currentRowIndex = 0;
+            state.waitingForReturn = false;
             saveState();
-            safeClick(nextPageBtn);
+            triggerNativeClick(nextPageBtn);
             return;
         } else {
             // Done with all pages for this Academic Session!
@@ -677,13 +670,14 @@ async function handleDashboardPage() {
             state.currentSessionIndex++;
             state.currentPage = 1;
             state.currentRowIndex = 0;
-            state.pageSizeAdjusted = false;
+            state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
         }
     }
 
+    // Target row to open
     const targetRow = rows[state.currentRowIndex];
     const eyeBtn = getEyeButton(targetRow);
 
@@ -695,17 +689,27 @@ async function handleDashboardPage() {
         return;
     }
 
-    state.currentRowIndex++;
+    // Mark that we are waiting for the form to open & return
+    state.waitingForReturn = true;
+    state.lastActionTime = Date.now();
     saveState();
 
-    setHudStatus(`Opening form for record #${state.currentRowIndex} of ${rows.length}...`);
+    setHudStatus(`Opening form for record #${state.currentRowIndex + 1}: ${targetRow.querySelectorAll('td')[3]?.innerText || ''}...`);
     await sleep(600);
 
-    // Safely trigger eye click in main world context
-    safeClick(eyeBtn);
+    // Trigger native click on the Eye button
+    triggerNativeClick(eyeBtn);
 
-    // Wait and check if modal opened or page navigated
-    setTimeout(runScraperLoop, 2000);
+    // Safety fallback: if nothing happens after 8 seconds (page didn't navigate and no modal opened), advance to next row
+    setTimeout(() => {
+        if (state.waitingForReturn && Date.now() - state.lastActionTime >= 7500) {
+            console.warn("[Timeout Fallback] Form did not open after 8 seconds. Advancing to next record.");
+            state.waitingForReturn = false;
+            state.currentRowIndex++;
+            saveState();
+            runScraperLoop();
+        }
+    }, 8000);
 }
 
 function preExtractTableRows(rows, academicYear) {
@@ -797,39 +801,13 @@ function downloadBlob(blob, filename) {
     document.body.removeChild(a);
 }
 
-// Chrome Extension message listener
-if (chrome && chrome.runtime && chrome.runtime.onMessage) {
-    chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-        if (request.action === 'getStatus') {
-            sendResponse({
-                state: state,
-                count: getScrapedData().length
-            });
-        } else if (request.action === 'exportData') {
-            exportScrapedData();
-            sendResponse({ success: true });
-        } else if (request.action === 'togglePause') {
-            state.isPaused = !state.isPaused;
-            saveState();
-            createOrUpdateHud();
-            if (!state.isPaused) runScraperLoop();
-            sendResponse({ isPaused: state.isPaused });
-        } else if (request.action === 'resetState') {
-            sessionStorage.removeItem(STORAGE_KEY_STATE);
-            location.reload();
-            sendResponse({ success: true });
-        }
-        return true;
-    });
-}
-
 // Main execution loop
 async function runScraperLoop() {
     try {
         createOrUpdateHud();
 
         if (state.isPaused) {
-            setHudStatus("Scraper paused. Click Resume in extension or on-screen HUD.");
+            setHudStatus("Scraper paused. Click Resume in on-screen HUD.");
             return;
         }
 
