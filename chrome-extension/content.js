@@ -181,8 +181,11 @@ function addStudentData(record) {
     const shortId = cleanAppId ? cleanAppId.split(' ')[0] : '';
     const idx = existing.findIndex(e => {
         const eShort = e.application_id ? e.application_id.split(' ')[0] : '';
-        return (shortId && eShort && eShort === shortId) ||
-               (e.student_name && record.student_name && e.student_name.toUpperCase() === record.student_name.toUpperCase() && e.academic_year === record.academic_year);
+        if (shortId && eShort) {
+            // Strictly match by unique Application ID when both exist (prevents merging two different students with same name or Year 1 vs Year 2!)
+            return eShort === shortId;
+        }
+        return (e.student_name && record.student_name && e.student_name.toUpperCase() === record.student_name.toUpperCase() && e.academic_year === record.academic_year);
     });
 
     if (idx >= 0) {
@@ -213,10 +216,15 @@ function isRowDone(appId, studentName) {
         return true;
     }
     const data = getScrapedData();
-    return data.some(d => d.form_extracted === true && (
-        (shortId && d.application_id && d.application_id.split(' ')[0] === shortId) ||
-        (studentName && d.student_name && d.student_name.toUpperCase() === studentName.toUpperCase())
-    ));
+    return data.some(d => {
+        if (d.form_extracted !== true) return false;
+        const dShort = d.application_id ? d.application_id.split(' ')[0] : '';
+        if (shortId && dShort) {
+            // Strictly match by unique Application ID so Year 2/3 and same-name students are NEVER skipped!
+            return dShort === shortId;
+        }
+        return Boolean(studentName && d.student_name && d.student_name.toUpperCase() === studentName.toUpperCase());
+    });
 }
 
 // ==========================================
@@ -618,7 +626,7 @@ function createOrUpdateHud() {
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 7px; margin-bottom: 8px;">
             <div style="font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper v5.0
+                Samaj Kalyan Auto-Scraper v5.0.1
             </div>
             <span style="font-size: 10px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">Page ${state.currentPage} • Row ${(state.currentRowIndex || 0) + 1}</span>
         </div>
@@ -757,21 +765,25 @@ function extractCurrentFormFields(container) {
             }
         }
 
+        // 1. Prioritize actual active objections / rejections / withheld reasons (exclude student "OBJECTION CLARIFIED" rows like "DONE"/"OK")
         for (const item of auditTrail) {
-            const isObjection = /objection|rejected|आक्षेप|निरस्त/i.test(item.status) || /objection|rejected|आक्षेप|निरस्त/i.test(item.remark);
-            if (isObjection && item.remark && item.remark.length > 2 && !/disbursed|sanctioned/i.test(item.remark)) {
+            const isDecision = /(withheld|rejected|objection\s*by|incorrect|आक्षेप|निरस्त)/i.test(item.status) && !/clarified/i.test(item.status);
+            if (isDecision && item.remark && item.remark.length > 2 && !/^(ok|done|ok\s*done|disbursed|payment sanctioned)$/i.test(item.remark.trim())) {
                 latestObjection = item.remark;
                 break;
             }
         }
+        // 2. If not found (or all active decisions had empty remark), pick any meaningful non-NSP/non-trivial remark
         if (!latestObjection) {
             for (const item of auditTrail) {
-                if (item.remark && item.remark.length > 3 && !/shared with nsp|disbursed|^ok$/i.test(item.remark)) {
-                    latestObjection = item.remark;
+                const rem = (item.remark || '').trim();
+                if (rem.length > 3 && !/shared with nsp|disbursed|^(ok|done|ok\s*done|approved.*|payment sanctioned)$/i.test(rem)) {
+                    latestObjection = rem;
                     break;
                 }
             }
         }
+        // 3. Clean status-based fallback
         if (!latestObjection) {
             if (/disbursed/i.test(current_status)) {
                 latestObjection = 'Scholarship Disbursed';
