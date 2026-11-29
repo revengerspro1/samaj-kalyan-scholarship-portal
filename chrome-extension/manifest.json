@@ -1,16 +1,20 @@
 {
   "manifest_version": 3,
   "name": "Samaj Kalyan Scholarship Auto-Extractor (2022-2027)",
-  "version": "5.0.1",
-  "description": "Automates student scholarship extraction, biometric attendance, and audit trail extraction across all sessions (2022-23 to 2026-27) on sjmsnew.rajasthan.gov.in for A K International College.",
+  "version": "5.1.0",
+  "description": "Automates student scholarship extraction, biometric attendance, audit trail parsing, and auto-publishes results to GitHub Pages (2022-23 to 2026-27) on sjmsnew.rajasthan.gov.in.",
   "permissions": [
     "storage",
     "activeTab"
   ],
   "host_permissions": [
     "https://sjmsnew.rajasthan.gov.in/*",
-    "http://sjmsnew.rajasthan.gov.in/*"
+    "http://sjmsnew.rajasthan.gov.in/*",
+    "https://api.github.com/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -30,6 +34,16 @@
       ],
       "run_at": "document_idle",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://sjmsnew.rajasthan.gov.in/scholarship/*",
+        "http://sjmsnew.rajasthan.gov.in/scholarship/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "icons": {

@@ -8,16 +8,18 @@
 ## 📌 Overview
 This web application is specially built for the **College Secretary & Scholarship Incharge** to track, manage, and resolve objections in **Samaj Kalyan Post-Matric Scholarships (SC / ST)** for BHM students.
 
-It includes **all 41 student applications** extracted from official Samaj Kalyan portal screenshots (Sessions **2024-25** and **2025-26**), with real-time Excel import/export, WhatsApp communication, printable objection notice slips, and dual-role access control.
+It includes **all 115 student scholarship applications** extracted across Sessions **2022-23 to 2025-26** (`2026-27` monitored too), with real-time Excel/JSON import/export, WhatsApp communication, printable objection notice slips, dual-role access control, and Chrome Extension v5.1.0 auto-publishing to GitHub Pages.
 
 ---
 
 ## 🚀 Key Features
 
-### 1. 📋 Preloaded Student Database (41 Records)
-- **Session 2025-26:** 18 student applications (Dharmendra Meghwal, Nitin, Pravindra Kumar, Yuvraj, etc.)
-- **Session 2024-25:** 23 student applications (Dinesh Meena, Sonu Kumar, Rajnish Kalvan, Mohit Kumar, Hemant Kumar, etc.)
-- Exact tracking of **Submit Date**, **Application ID**, **Attendance Count**, **Pending Days**, and **Current Status**.
+### 1. 📋 Complete Student Database (2022–2027)
+- **Session 2025-26:** 18 student applications
+- **Session 2024-25:** 23 student applications
+- **Session 2023-24:** 40 student applications
+- **Session 2022-23:** 34 student applications
+- Exact tracking of **Submit Date**, **Application ID**, **Attendance Count**, **Pending Days**, **Current Status**, **Bank / IFSC**, and chronological **Audit Trail**.
 
 ### 2. ⚠️ Critical Government Deadline Warnings
 - **🔴 30-Day College Rule:** If the institute does not forward an application within 30 days, it is permanently cancelled.
@@ -42,7 +44,8 @@ It includes **all 41 student applications** extracted from official Samaj Kalyan
 - **Upload Excel / CSV:** Secretary can drag and drop new `.xlsx` or `.csv` files anytime. Choose to **Append** new rows or **Replace** the database.
 - **Export to Excel (.xlsx):** Download clean, filtered Excel sheets formatted with headers in 1 click.
 - **Export to CSV:** For universal spreadsheet compatibility.
-- **Reset to Default Data:** One-click restore of the original 41 screenshot records.
+- **Reset to Default Data:** One-click restore of the published GitHub dataset (`data.js`).
+- **Auto-Publish from Chrome Extension (`v5.1.0`):** Once a fine-grained GitHub token (`Contents: Read & Write`) is saved once in the Chrome Extension popup, finishing a full scrape automatically commits updated `data.js`, `scholarship_data.json`, and `scholarship_data.csv` to GitHub Pages and replaces cached browser data on next load. Local PC fallback: run `.\sync_to_github.ps1`.
 
 ### 6. ✍️ Manual Entry & Status Editing
 - **Add Student Manually:** Form to register new scholarship applications with name, mobile, application ID, BHM year, caste category, status, attendance, and objection details.
@@ -100,9 +103,11 @@ Simply double-click `index.html` to open it in any web browser (Chrome, Edge, Fi
 samaj-kalyan-scholarship-portal/
 ├── index.html                  # Main responsive single-page web app
 ├── app.js                      # Application logic, filters, Excel import/export, WhatsApp generator
-├── data.js                     # Preloaded 41 student records (2024-25 & 2025-26)
+├── data.js                     # Versioned preloaded student records published to website
 ├── scholarship_data.json       # Clean JSON dataset
 ├── scholarship_data.csv        # Excel-ready CSV dataset
+├── chrome-extension/           # MV3 Extension v5.1.0 with GitHub auto-publisher
+├── sync_to_github.ps1          # Optional local PowerShell sync script
 └── README.md                   # Documentation and user guide
 ```
 

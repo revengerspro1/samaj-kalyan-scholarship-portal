@@ -2,37 +2,55 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Samaj Kalyan Auto-Extractor</title>
+    <title>Samaj Kalyan Auto-Extractor v5.1.0</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        body { width: 340px; background: #0f172a; color: #f8fafc; padding: 16px; font-size: 13px; }
-        .header { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #1e293b; padding-bottom: 12px; margin-bottom: 14px; }
-        .logo { width: 36px; height: 36px; border-radius: 10px; background: #4f46e5; display: flex; align-items: center; justify-content: center; }
+        body { width: 370px; background: #0f172a; color: #f8fafc; padding: 14px; font-size: 12px; }
+        .header { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #1e293b; padding-bottom: 10px; margin-bottom: 12px; }
         .title { font-size: 14px; font-weight: 800; color: #ffffff; }
         .subtitle { font-size: 10px; color: #94a3b8; margin-top: 2px; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-        .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 8px 10px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 9px; padding: 8px 10px; }
         .card-lbl { font-size: 9px; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
-        .card-val { font-size: 16px; font-weight: 800; color: #facc15; margin-top: 2px; }
+        .card-val { font-size: 15px; font-weight: 800; color: #facc15; margin-top: 2px; }
         .card-val.green { color: #34d399; }
-        .status-box { background: rgba(30, 41, 59, 0.6); border: 1px solid #3b82f6; border-radius: 8px; padding: 8px 10px; font-size: 11px; margin-bottom: 14px; line-height: 1.4; color: #cbd5e1; }
-        .btn-col { display: flex; flex-direction: column; gap: 8px; }
-        .btn { border: none; border-radius: 8px; padding: 10px; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s; }
+        .status-box { background: rgba(30, 41, 59, 0.65); border: 1px solid #3b82f6; border-radius: 8px; padding: 8px 10px; font-size: 11px; margin-bottom: 10px; line-height: 1.4; color: #cbd5e1; }
+        .btn-row { display: flex; gap: 6px; margin-bottom: 8px; }
+        .btn-col { display: flex; flex-direction: column; gap: 7px; }
+        .btn { border: none; border-radius: 8px; padding: 9px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s; flex: 1; }
         .btn-primary { background: #4f46e5; color: white; }
         .btn-primary:hover { background: #4338ca; }
+        .btn-blue { background: #2563eb; color: white; }
+        .btn-blue:hover { background: #1d4ed8; }
         .btn-success { background: #059669; color: white; }
         .btn-success:hover { background: #047857; }
-        .btn-outline { background: transparent; border: 1px solid #475569; color: #94a3b8; }
+        .btn-danger { background: #7f1d1d; color: #fecaca; border: 1px solid #dc2626; }
+        .btn-danger:hover { background: #991b1b; }
+        .btn-outline { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
         .btn-outline:hover { background: #1e293b; color: white; }
-        .footer { margin-top: 12px; border-top: 1px solid #1e293b; padding-top: 10px; text-align: center; font-size: 10px; color: #64748b; }
+        .gh-panel { margin-top: 10px; background: #111c33; border: 1px solid #334155; border-radius: 10px; padding: 10px; }
+        .gh-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+        .gh-title { font-size: 11.5px; font-weight: 800; color: #e2e8f0; }
+        .badge { font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 99px; }
+        .badge-ok { background: #064e3b; color: #34d399; border: 1px solid #10b981; }
+        .badge-warn { background: #451a03; color: #fbbf24; border: 1px solid #f59e0b; }
+        .gh-status { font-size: 10.5px; color: #94a3b8; margin-bottom: 8px; line-height: 1.35; word-break: break-word; }
+        .gh-links { display: flex; gap: 10px; margin-bottom: 8px; font-size: 10.5px; }
+        .gh-links a { color: #60a5fa; text-decoration: none; font-weight: 600; }
+        .gh-links a:hover { text-decoration: underline; }
+        .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #cbd5e1; margin-bottom: 8px; }
+        .setup-box { border-top: 1px solid #1e293b; padding-top: 8px; margin-top: 6px; }
+        .input { width: 100%; background: #020617; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 6px 8px; font-size: 11px; margin-bottom: 6px; }
+        .hint { font-size: 9.5px; color: #94a3b8; line-height: 1.35; margin-bottom: 6px; }
+        .hidden { display: none; }
     </style>
 </head>
 <body>
     <div class="header">
         <img src="icon48.png" style="width: 32px; height: 32px; border-radius: 8px;">
         <div>
-            <div class="title">Samaj Kalyan Auto-Extractor</div>
-            <div class="subtitle">A K International College (BHM 2022-2027)</div>
+            <div class="title">Samaj Kalyan Auto-Extractor v5.1.0</div>
+            <div class="subtitle">A K International College • Auto-Sync Website</div>
         </div>
     </div>
 
@@ -48,23 +66,55 @@
     </div>
 
     <div class="status-box">
-        <strong>⚡ Status:</strong> <span id="extStatus">Active and ready. Navigate to Rajasthan Scholarship Dashboard.</span>
+        <strong>Status:</strong> <span id="extStatus">Ready. Open Rajasthan Scholarship Dashboard to begin.</span>
+    </div>
+
+    <div class="btn-row">
+        <button id="btnToggle" class="btn btn-primary">⏸ Pause</button>
+        <button id="btnExport" class="btn btn-blue">📥 JSON/CSV</button>
+        <button id="btnFresh" class="btn btn-danger" style="flex: 0.7;">↺ Fresh</button>
     </div>
 
     <div class="btn-col">
-        <button id="btnToggle" class="btn btn-primary">
-            ⏸ Pause Auto-Scraper
-        </button>
-        <button id="btnExport" class="btn btn-success">
-            📥 Download Master Excel & JSON
-        </button>
         <button id="btnOpenPortal" class="btn btn-outline">
             🌐 Open Rajasthan SJE Portal
         </button>
     </div>
 
-    <div class="footer">
-        Automatically dismisses popups & extracts all audit remarks
+    <div class="gh-panel">
+        <div class="gh-head">
+            <div class="gh-title">🚀 GitHub Website Auto-Sync</div>
+            <span id="ghBadge" class="badge badge-warn">Setup Needed</span>
+        </div>
+
+        <div id="ghStatusText" class="gh-status">Checking GitHub connection...</div>
+
+        <div class="gh-links">
+            <a id="lnkWebsite" href="https://revengerspro1.github.io/samaj-kalyan-scholarship-portal/" target="_blank">🔗 Live Website</a>
+            <a id="lnkCommit" href="#" target="_blank" class="hidden">📦 Last Commit</a>
+        </div>
+
+        <label class="toggle-row">
+            <span>Auto-replace website data on scan finish</span>
+            <input type="checkbox" id="chkAutoPublish" checked>
+        </label>
+
+        <div class="btn-row" style="margin-bottom: 4px;">
+            <button id="btnPublishNow" class="btn btn-success">🚀 Push Latest Data Now</button>
+            <button id="btnToggleSetup" class="btn btn-outline" style="flex: 0.55;">⚙ Token</button>
+        </div>
+
+        <div id="ghSetupBox" class="setup-box hidden">
+            <div class="hint">
+                One-time setup: Create a GitHub Fine-Grained PAT with <strong>Contents: Read & Write</strong> on <strong>revengerspro1/samaj-kalyan-scholarship-portal</strong>.
+            </div>
+            <input type="password" id="inpGhToken" class="input" placeholder="Paste GitHub Token (github_pat_... or ghp_...)">
+            <div class="btn-row" style="margin-bottom: 0;">
+                <button id="btnSaveToken" class="btn btn-primary">Save & Verify Token</button>
+                <button id="btnClearToken" class="btn btn-outline" style="flex: 0.45;">Clear</button>
+            </div>
+            <div id="ghSaveMsg" class="hint" style="margin-top: 5px; margin-bottom: 0;"></div>
+        </div>
     </div>
 
     <script src="popup.js"></script>

@@ -1,0 +1,544 @@
+/**
+ * Samaj Kalyan Auto-Extractor v5.1.0 - Background Service Worker
+ * Handles dataset normalization, file generation, and atomic GitHub publishing.
+ */
+
+const DEFAULT_GH_CONFIG = {
+    owner: 'revengerspro1',
+    repo: 'samaj-kalyan-scholarship-portal',
+    branch: 'main',
+    autoPublish: true,
+    token: ''
+};
+
+const STORAGE_GH_CONFIG = 'sk_github_config_v1';
+const STORAGE_GH_STATUS = 'sk_github_status_v1';
+const STORAGE_LAST_SNAPSHOT = 'sk_last_scraped_snapshot_v1';
+
+const YEAR_ORDER = {
+    '2026-27': 0,
+    '2025-26': 1,
+    '2024-25': 2,
+    '2023-24': 3,
+    '2022-23': 4
+};
+
+let publishInFlight = null;
+
+/** Encodes arbitrary UTF-8 strings cleanly to Base64 (safe for Devanagari text). */
+function utf8ToBase64(text) {
+    if (typeof TextEncoder !== 'undefined') {
+        const bytes = new TextEncoder().encode(text);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+    }
+    return Buffer.from(text, 'utf8').toString('base64');
+}
+
+/** Escapes a single CSV cell value consistently. */
+function csvEscape(value) {
+    if (value === undefined || value === null) return '';
+    const str = String(value).replace(/\r\n|\r|\n/g, ' ');
+    if (/[",]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+}
+
+/** Computes a deterministic non-cryptographic hash for duplicate-push protection. */
+function fnv1aHash(str) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function isValidStudentRecord(item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const hasName = typeof item.student_name === 'string' && item.student_name.trim().length > 0;
+    const hasAppId = typeof item.application_id === 'string' && item.application_id.trim().length > 0;
+    return hasName || hasAppId;
+}
+
+function normalizeYearOfStudy(item) {
+    const appId = String(item.application_id || '').toUpperCase();
+    const raw = String(item.year_of_study || '').toUpperCase().trim();
+    if (raw === 'YEAR 1' || raw === 'YEAR 2' || raw === 'YEAR 3') return raw;
+    if (appId.includes('YEAR 2') || appId.includes('SEMESTER 3') || appId.includes('SEMESTER 4')) return 'YEAR 2';
+    if (appId.includes('YEAR 3') || appId.includes('SEMESTER 5') || appId.includes('SEMESTER 6')) return 'YEAR 3';
+    return 'YEAR 1';
+}
+
+function inferAcademicYear(item) {
+    if (item.academic_year && /^\d{4}-\d{2}$/.test(String(item.academic_year).trim())) {
+        return String(item.academic_year).trim();
+    }
+    const m = String(item.application_id || '').match(/(20\d{2}-\d{2})/);
+    return m ? m[1] : '2025-26';
+}
+
+/**
+ * Normalizes and deduplicates raw scraped student records strictly by Application ID
+ * while guaranteeing unique numeric IDs and newest-first session ordering.
+ */
+function normalizeDataset(rawRecords) {
+    if (!Array.isArray(rawRecords)) return [];
+
+    const byKey = new Map();
+    for (const raw of rawRecords) {
+        if (!isValidStudentRecord(raw)) continue;
+
+        const cleanAppId = String(raw.application_id || '').split('\n')[0].replace(/Current Status.*$/i, '').trim();
+        const shortId = cleanAppId ? cleanAppId.split(' ')[0] : '';
+        const academicYear = inferAcademicYear(raw);
+        const dedupeKey = shortId || `${academicYear}|${String(raw.student_name || '').toUpperCase().trim()}`;
+
+        const prev = byKey.get(dedupeKey) || {};
+        const merged = { ...prev, ...raw };
+        if (Array.isArray(prev.audit_trail) && prev.audit_trail.length > 0 && (!Array.isArray(raw.audit_trail) || raw.audit_trail.length === 0)) {
+            merged.audit_trail = prev.audit_trail;
+        }
+        merged.application_id = cleanAppId || merged.application_id;
+        merged.academic_year = academicYear;
+        merged.form_extracted = Boolean(prev.form_extracted || raw.form_extracted);
+        byKey.set(dedupeKey, merged);
+    }
+
+    const sorted = Array.from(byKey.values()).sort((a, b) => {
+        const ya = YEAR_ORDER[a.academic_year] ?? 99;
+        const yb = YEAR_ORDER[b.academic_year] ?? 99;
+        if (ya !== yb) return ya - yb;
+        const sa = parseInt(a.sr_no, 10) || 999999;
+        const sb = parseInt(b.sr_no, 10) || 999999;
+        if (sa !== sb) return sa - sb;
+        return String(a.application_id || '').localeCompare(String(b.application_id || ''));
+    });
+
+    const usedIds = new Set();
+    const baseId = Date.now();
+
+    return sorted.map((item, idx) => {
+        let uid = Number(item.id);
+        if (!Number.isFinite(uid) || uid <= 0 || usedIds.has(uid)) {
+            uid = baseId + idx + 1;
+            while (usedIds.has(uid)) uid++;
+        }
+        usedIds.add(uid);
+
+        const feeAmt = String(item.fee_amount || item.fee_receipt_amount || '70000.00');
+        const pendingNum = Number(item.pending_days);
+        const attNum = Number(item.attendance_count);
+        const yearSr = parseInt(item.sr_no, 10);
+
+        return {
+            id: uid,
+            sr_no: Number.isFinite(yearSr) && yearSr > 0 ? yearSr : idx + 1,
+            academic_year: item.academic_year,
+            submit_date: String(item.submit_date || item.admission_date || '').trim(),
+            student_name: String(item.student_name || 'Unknown Student').toUpperCase().trim(),
+            father_name: String(item.father_name || '').toUpperCase().trim(),
+            mother_name: String(item.mother_name || '').toUpperCase().trim(),
+            dob: String(item.dob || '').trim(),
+            mobile_number: String(item.mobile_number || '').replace(/[^0-9]/g, ''),
+            email: String(item.email || '').trim(),
+            application_id: String(item.application_id || '').trim(),
+            year_of_study: normalizeYearOfStudy(item),
+            course: 'BHM',
+            caste_category: String(item.caste_category || 'SC').toUpperCase().trim(),
+            scheme_name: String(item.scheme_name || 'SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE').trim(),
+            current_status: String(item.current_status || 'PENDING WITH VERIFIER').trim(),
+            attendance_count: Number.isFinite(attNum) ? attNum : 1,
+            pending_days: Number.isFinite(pendingNum) ? pendingNum : 0,
+            objection_details: String(item.objection_details || 'Verified on Rajasthan SSO Portal').trim(),
+            bank_name: String(item.bank_name || '').trim(),
+            bank_acc: String(item.bank_acc || '').trim(),
+            ifsc: String(item.ifsc || '').trim(),
+            jan_aadhar: String(item.jan_aadhar || '').trim(),
+            aadhaar: String(item.aadhaar || '').trim(),
+            district: String(item.district || 'SIKAR').trim(),
+            tehsil: String(item.tehsil || 'LAXMANGARH').trim(),
+            admission_date: String(item.admission_date || '').trim(),
+            fee_amount: feeAmt,
+            fee_receipt_amount: feeAmt,
+            audit_trail: Array.isArray(item.audit_trail) ? item.audit_trail : [],
+            form_extracted: Boolean(item.form_extracted),
+            institute: String(item.institute || 'A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)').trim()
+        };
+    });
+}
+
+/** Builds repository data files (`scholarship_data.json`, `scholarship_data.csv`, `data.js`). */
+function buildPortalFiles(normalized, nowIso) {
+    const updatedAt = nowIso || new Date().toISOString();
+    const version = `${updatedAt}|${normalized.length}`;
+    const jsonText = JSON.stringify(normalized, null, 2);
+
+    const headers = [
+        'id', 'sr_no', 'academic_year', 'submit_date', 'student_name', 'father_name',
+        'mother_name', 'dob', 'mobile_number', 'email', 'application_id', 'year_of_study',
+        'course', 'caste_category', 'scheme_name', 'current_status', 'attendance_count',
+        'pending_days', 'objection_details', 'bank_name', 'bank_acc', 'ifsc',
+        'district', 'tehsil', 'jan_aadhar', 'aadhaar', 'admission_date', 'fee_amount', 'institute'
+    ];
+
+    const lines = [headers.join(',')];
+    for (const s of normalized) {
+        lines.push([
+            s.id,
+            s.sr_no,
+            s.academic_year,
+            s.submit_date,
+            s.student_name,
+            s.father_name,
+            s.mother_name,
+            s.dob,
+            s.mobile_number,
+            s.email,
+            s.application_id,
+            s.year_of_study,
+            s.course,
+            s.caste_category,
+            s.scheme_name,
+            s.current_status,
+            s.attendance_count,
+            s.pending_days,
+            s.objection_details,
+            s.bank_name,
+            s.bank_acc,
+            s.ifsc,
+            s.district,
+            s.tehsil,
+            s.jan_aadhar,
+            s.aadhaar,
+            s.admission_date,
+            s.fee_amount,
+            s.institute
+        ].map(csvEscape).join(','));
+    }
+
+    const csvText = '\uFEFF' + lines.join('\n') + '\n';
+    const dataJsText = [
+        `window.DEFAULT_DATA_VERSION = ${JSON.stringify(version)};`,
+        `window.DEFAULT_DATA_UPDATED_AT = ${JSON.stringify(updatedAt)};`,
+        `window.DEFAULT_SCHOLARSHIP_DATA = ${jsonText};`,
+        ''
+    ].join('\n');
+
+    return {
+        version,
+        updatedAt,
+        payloadHash: fnv1aHash(jsonText),
+        jsonText,
+        csvText,
+        dataJsText
+    };
+}
+
+async function githubFetch(url, token, options = {}) {
+    const resp = await fetch(url, {
+        ...options,
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+        }
+    });
+
+    const bodyText = await resp.text();
+    let parsed = null;
+    try {
+        parsed = bodyText ? JSON.parse(bodyText) : null;
+    } catch (e) {}
+
+    if (!resp.ok) {
+        const apiMsg = parsed && parsed.message ? parsed.message : `HTTP ${resp.status}`;
+        const err = new Error(`GitHub API ${resp.status}: ${apiMsg}`);
+        err.status = resp.status;
+        throw err;
+    }
+    return parsed;
+}
+
+async function getConfig() {
+    const res = await chrome.storage.local.get([STORAGE_GH_CONFIG, STORAGE_GH_STATUS]);
+    const cfg = { ...DEFAULT_GH_CONFIG, ...(res[STORAGE_GH_CONFIG] || {}) };
+    return { cfg, lastStatus: res[STORAGE_GH_STATUS] || null };
+}
+
+function getWebsiteUrl(cfg) {
+    return `https://${cfg.owner}.github.io/${cfg.repo}/`;
+}
+
+async function savePublishStatus(statusObj) {
+    await chrome.storage.local.set({ [STORAGE_GH_STATUS]: statusObj });
+}
+
+async function commitDatasetToGitHubOnce(cfg, files, count) {
+    const baseApi = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
+    const branchRef = `heads/${encodeURIComponent(cfg.branch)}`;
+
+    const refData = await githubFetch(`${baseApi}/git/ref/${branchRef}`, cfg.token);
+    const headSha = refData.object.sha;
+
+    const headCommit = await githubFetch(`${baseApi}/git/commits/${headSha}`, cfg.token);
+    const baseTreeSha = headCommit.tree.sha;
+
+    const blobSpecs = [
+        { path: 'data.js', content: files.dataJsText },
+        { path: 'scholarship_data.json', content: files.jsonText },
+        { path: 'scholarship_data.csv', content: files.csvText }
+    ];
+
+    const blobs = await Promise.all(
+        blobSpecs.map(spec =>
+            githubFetch(`${baseApi}/git/blobs`, cfg.token, {
+                method: 'POST',
+                body: JSON.stringify({ content: utf8ToBase64(spec.content), encoding: 'base64' })
+            }).then(b => ({ path: spec.path, mode: '100644', type: 'blob', sha: b.sha }))
+        )
+    );
+
+    const newTree = await githubFetch(`${baseApi}/git/trees`, cfg.token, {
+        method: 'POST',
+        body: JSON.stringify({ base_tree: baseTreeSha, tree: blobs })
+    });
+
+    const dateLabel = files.updatedAt.slice(0, 10);
+    const newCommit = await githubFetch(`${baseApi}/git/commits`, cfg.token, {
+        method: 'POST',
+        body: JSON.stringify({
+            message: `Auto-update scholarship data (${count} records) [${dateLabel}]`,
+            tree: newTree.sha,
+            parents: [headSha]
+        })
+    });
+
+    await githubFetch(`${baseApi}/git/refs/${branchRef}`, cfg.token, {
+        method: 'PATCH',
+        body: JSON.stringify({ sha: newCommit.sha, force: false })
+    });
+
+    return {
+        commitSha: newCommit.sha,
+        commitUrl: `https://github.com/${cfg.owner}/${cfg.repo}/commit/${newCommit.sha}`
+    };
+}
+
+async function handlePublishRequest(rawRecords, autoTrigger) {
+    if (publishInFlight) {
+        return publishInFlight;
+    }
+
+    publishInFlight = (async () => {
+        const normalized = normalizeDataset(rawRecords);
+        if (normalized.length === 0) {
+            return { ok: false, error: 'No valid student records found to publish.' };
+        }
+
+        // Cache latest completed snapshot locally so Popup can retry publish if token is added right after scan
+        await chrome.storage.local.set({
+            [STORAGE_LAST_SNAPSHOT]: {
+                records: normalized,
+                savedAt: new Date().toISOString()
+            }
+        });
+
+        const { cfg, lastStatus } = await getConfig();
+        const websiteUrl = getWebsiteUrl(cfg);
+
+        if (autoTrigger && cfg.autoPublish === false) {
+            return { ok: true, skippedDisabled: true, count: normalized.length, websiteUrl };
+        }
+
+        if (!cfg.token) {
+            const status = {
+                state: 'needs_token',
+                message: `Scan finished (${normalized.length} records). Add GitHub Token in Extension Popup to auto-publish.`,
+                count: normalized.length,
+                websiteUrl,
+                timestamp: Date.now()
+            };
+            await savePublishStatus(status);
+            return { ok: false, needsToken: true, error: status.message, count: normalized.length, websiteUrl };
+        }
+
+        const files = buildPortalFiles(normalized);
+
+        if (
+            autoTrigger &&
+            lastStatus &&
+            lastStatus.state === 'success' &&
+            lastStatus.payloadHash === files.payloadHash &&
+            Date.now() - (lastStatus.timestamp || 0) < 120000
+        ) {
+            return {
+                ok: true,
+                skippedDuplicate: true,
+                count: normalized.length,
+                commitSha: lastStatus.commitSha,
+                commitUrl: lastStatus.commitUrl,
+                websiteUrl
+            };
+        }
+
+        await savePublishStatus({
+            state: 'publishing',
+            message: `Publishing ${normalized.length} records to GitHub...`,
+            count: normalized.length,
+            websiteUrl,
+            timestamp: Date.now()
+        });
+
+        let commitResult;
+        try {
+            commitResult = await commitDatasetToGitHubOnce(cfg, files, normalized.length);
+        } catch (err) {
+            // Retry once if remote branch advanced while building commit
+            if (err.status === 409 || err.status === 422) {
+                commitResult = await commitDatasetToGitHubOnce(cfg, files, normalized.length);
+            } else {
+                const errStatus = {
+                    state: 'error',
+                    message: err.message || 'GitHub publish failed',
+                    count: normalized.length,
+                    websiteUrl,
+                    timestamp: Date.now()
+                };
+                await savePublishStatus(errStatus);
+                return { ok: false, error: errStatus.message, count: normalized.length, websiteUrl };
+            }
+        }
+
+        const successStatus = {
+            state: 'success',
+            message: `Published ${normalized.length} records to GitHub website`,
+            count: normalized.length,
+            commitSha: commitResult.commitSha,
+            commitUrl: commitResult.commitUrl,
+            websiteUrl,
+            payloadHash: files.payloadHash,
+            updatedAt: files.updatedAt,
+            timestamp: Date.now()
+        };
+        await savePublishStatus(successStatus);
+
+        return {
+            ok: true,
+            count: normalized.length,
+            commitSha: commitResult.commitSha,
+            commitUrl: commitResult.commitUrl,
+            websiteUrl,
+            updatedAt: files.updatedAt
+        };
+    })().finally(() => {
+        publishInFlight = null;
+    });
+
+    return publishInFlight;
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+        if (!msg || !msg.action) return false;
+
+        if (msg.action === 'GET_GH_STATE') {
+            Promise.all([getConfig(), chrome.storage.local.get([STORAGE_LAST_SNAPSHOT])])
+                .then(([{ cfg, lastStatus }, snapRes]) => {
+                    const snap = snapRes[STORAGE_LAST_SNAPSHOT] || null;
+                    sendResponse({
+                        ok: true,
+                        hasToken: Boolean(cfg.token),
+                        owner: cfg.owner,
+                        repo: cfg.repo,
+                        branch: cfg.branch,
+                        autoPublish: cfg.autoPublish !== false,
+                        websiteUrl: getWebsiteUrl(cfg),
+                        lastPublishStatus: lastStatus,
+                        cachedCount: snap && Array.isArray(snap.records) ? snap.records.length : 0,
+                        cachedAt: snap ? snap.savedAt : null
+                    });
+                })
+                .catch(err => sendResponse({ ok: false, error: err.message }));
+            return true;
+        }
+
+        // Only allow the extension's own Popup/Options pages (never content scripts/webpages) to read/modify PAT settings
+        if (msg.action === 'SAVE_GH_CONFIG') {
+            if (sender.tab) {
+                sendResponse({ ok: false, error: 'Forbidden from tab context' });
+                return false;
+            }
+            (async () => {
+                const { cfg } = await getConfig();
+                const updated = {
+                    owner: String(msg.owner || cfg.owner || DEFAULT_GH_CONFIG.owner).trim(),
+                    repo: String(msg.repo || cfg.repo || DEFAULT_GH_CONFIG.repo).trim(),
+                    branch: String(msg.branch || cfg.branch || DEFAULT_GH_CONFIG.branch).trim(),
+                    autoPublish: msg.autoPublish !== undefined ? Boolean(msg.autoPublish) : cfg.autoPublish,
+                    token: msg.token !== undefined && String(msg.token).trim() !== '' ? String(msg.token).trim() : (msg.clearToken ? '' : cfg.token)
+                };
+
+                if (updated.token && msg.verifyToken !== false) {
+                    const repoInfo = await githubFetch(
+                        `https://api.github.com/repos/${encodeURIComponent(updated.owner)}/${encodeURIComponent(updated.repo)}`,
+                        updated.token
+                    );
+                    if (repoInfo.permissions && repoInfo.permissions.push === false) {
+                        throw new Error('Token does not have push/write permission to this repository.');
+                    }
+                }
+
+                await chrome.storage.local.set({ [STORAGE_GH_CONFIG]: updated });
+                sendResponse({
+                    ok: true,
+                    hasToken: Boolean(updated.token),
+                    owner: updated.owner,
+                    repo: updated.repo,
+                    branch: updated.branch,
+                    autoPublish: updated.autoPublish,
+                    websiteUrl: getWebsiteUrl(updated)
+                });
+            })().catch(err => sendResponse({ ok: false, error: err.message }));
+            return true;
+        }
+
+        if (msg.action === 'PUBLISH_GITHUB') {
+            handlePublishRequest(msg.records, Boolean(msg.auto))
+                .then(res => sendResponse(res))
+                .catch(err => sendResponse({ ok: false, error: err.message }));
+            return true;
+        }
+
+        if (msg.action === 'PUBLISH_CACHED_SNAPSHOT') {
+            if (sender.tab) {
+                sendResponse({ ok: false, error: 'Forbidden from tab context' });
+                return false;
+            }
+            chrome.storage.local.get([STORAGE_LAST_SNAPSHOT])
+                .then(res => {
+                    const snap = res[STORAGE_LAST_SNAPSHOT];
+                    if (!snap || !Array.isArray(snap.records) || snap.records.length === 0) {
+                        return { ok: false, error: 'No completed scan snapshot cached yet.' };
+                    }
+                    return handlePublishRequest(snap.records, false);
+                })
+                .then(res => sendResponse(res))
+                .catch(err => sendResponse({ ok: false, error: err.message }));
+            return true;
+        }
+
+        return false;
+    });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { normalizeDataset, buildPortalFiles, utf8ToBase64, csvEscape, fnv1aHash };
+}

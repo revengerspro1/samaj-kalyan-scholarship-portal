@@ -1,62 +1,187 @@
 /**
- * Popup Script for Samaj Kalyan Auto-Extractor Extension
+ * Popup Script v5.1.0 for Samaj Kalyan Auto-Extractor Extension
  */
 
 const TARGET_SESSIONS = ['2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
 
+function sendTabCommand(action, callback) {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (!tabs[0]?.id) {
+            if (callback) callback(null);
+            return;
+        }
+        chrome.tabs.sendMessage(tabs[0].id, { action }, (response) => {
+            if (chrome.runtime.lastError) {
+                if (callback) callback(null);
+                return;
+            }
+            if (callback) callback(response || null);
+        });
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     updatePopupUI();
-    setInterval(updatePopupUI, 1000);
+    refreshGitHubState();
+    setInterval(updatePopupUI, 1200);
 
     document.getElementById('btnToggle').addEventListener('click', () => {
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            if (tabs[0]?.id) {
-                chrome.tabs.sendMessage(tabs[0].id, { action: 'togglePause' }, (response) => {
-                    updatePopupUI();
-                });
-            }
-        });
+        sendTabCommand('togglePause', () => updatePopupUI());
     });
 
     document.getElementById('btnExport').addEventListener('click', () => {
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            if (tabs[0]?.id) {
-                chrome.tabs.sendMessage(tabs[0].id, { action: 'exportData' });
-            }
-        });
+        sendTabCommand('exportData');
+    });
+
+    document.getElementById('btnFresh').addEventListener('click', () => {
+        sendTabCommand('freshRestart', () => updatePopupUI());
     });
 
     document.getElementById('btnOpenPortal').addEventListener('click', () => {
         chrome.tabs.create({ url: 'https://sjmsnew.rajasthan.gov.in/scholarship/InstituteDashboard.aspx' });
     });
-});
 
-function updatePopupUI() {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (!tabs[0]?.id) return;
+    document.getElementById('btnToggleSetup').addEventListener('click', () => {
+        document.getElementById('ghSetupBox').classList.toggle('hidden');
+    });
 
-        chrome.tabs.sendMessage(tabs[0].id, { action: 'getStatus' }, (response) => {
-            if (chrome.runtime.lastError || !response) {
-                document.getElementById('extStatus').innerText = "Navigate to sjmsnew.rajasthan.gov.in to start.";
-                return;
-            }
+    document.getElementById('chkAutoPublish').addEventListener('change', (e) => {
+        chrome.runtime.sendMessage({
+            action: 'SAVE_GH_CONFIG',
+            autoPublish: e.target.checked,
+            verifyToken: false
+        }, () => refreshGitHubState());
+    });
 
-            const state = response.state || {};
-            const count = response.count || 0;
-            const currentYear = TARGET_SESSIONS[state.currentSessionIndex] || 'All Completed';
+    document.getElementById('btnSaveToken').addEventListener('click', () => {
+        const token = document.getElementById('inpGhToken').value.trim();
+        const msgEl = document.getElementById('ghSaveMsg');
+        if (!token) {
+            msgEl.style.color = '#fbbf24';
+            msgEl.innerText = 'Please paste a GitHub token first.';
+            return;
+        }
+        msgEl.style.color = '#38bdf8';
+        msgEl.innerText = 'Verifying repository write access...';
 
-            document.getElementById('extSession').innerText = currentYear;
-            document.getElementById('extCount').innerText = `${count} Forms`;
-
-            if (state.isPaused) {
-                document.getElementById('extStatus').innerText = "Scraper is currently paused. Click Resume.";
-                document.getElementById('btnToggle').innerText = "▶ Resume Auto-Scraper";
-                document.getElementById('btnToggle').className = "btn btn-success";
+        chrome.runtime.sendMessage({ action: 'SAVE_GH_CONFIG', token, autoPublish: true }, (resp) => {
+            if (resp && resp.ok) {
+                document.getElementById('inpGhToken').value = '';
+                msgEl.style.color = '#34d399';
+                msgEl.innerText = `Connected to ${resp.owner}/${resp.repo}! Future finished scans will auto-publish.`;
+                refreshGitHubState();
             } else {
-                document.getElementById('extStatus').innerText = `Extracting record #${(state.currentRowIndex || 0) + 1} for ${currentYear}...`;
-                document.getElementById('btnToggle').innerText = "⏸ Pause Auto-Scraper";
-                document.getElementById('btnToggle').className = "btn btn-primary";
+                msgEl.style.color = '#f87171';
+                msgEl.innerText = (resp && resp.error) ? resp.error : 'Verification failed.';
             }
         });
+    });
+
+    document.getElementById('btnClearToken').addEventListener('click', () => {
+        chrome.runtime.sendMessage({ action: 'SAVE_GH_CONFIG', clearToken: true, verifyToken: false }, () => {
+            const msgEl = document.getElementById('ghSaveMsg');
+            msgEl.style.color = '#94a3b8';
+            msgEl.innerText = 'Saved GitHub token cleared.';
+            refreshGitHubState();
+        });
+    });
+
+    document.getElementById('btnPublishNow').addEventListener('click', () => {
+        const statusEl = document.getElementById('ghStatusText');
+        statusEl.style.color = '#38bdf8';
+        statusEl.innerText = 'Publishing latest extracted data to GitHub website...';
+
+        sendTabCommand('publishNow', (tabResp) => {
+            if (tabResp) {
+                refreshGitHubState();
+                return;
+            }
+            // Fallback: push last completed snapshot stored in extension local storage
+            chrome.runtime.sendMessage({ action: 'PUBLISH_CACHED_SNAPSHOT' }, (bgResp) => {
+                if (bgResp && !bgResp.ok && bgResp.error) {
+                    statusEl.style.color = '#f87171';
+                    statusEl.innerText = bgResp.error;
+                }
+                refreshGitHubState();
+            });
+        });
+    });
+});
+
+function refreshGitHubState() {
+    chrome.runtime.sendMessage({ action: 'GET_GH_STATE' }, (resp) => {
+        if (!resp || !resp.ok) return;
+
+        const badge = document.getElementById('ghBadge');
+        const statusText = document.getElementById('ghStatusText');
+        const setupBox = document.getElementById('ghSetupBox');
+        const lnkWebsite = document.getElementById('lnkWebsite');
+        const lnkCommit = document.getElementById('lnkCommit');
+
+        document.getElementById('chkAutoPublish').checked = resp.autoPublish !== false;
+        if (resp.websiteUrl) lnkWebsite.href = resp.websiteUrl;
+
+        if (!resp.hasToken) {
+            badge.className = 'badge badge-warn';
+            badge.innerText = 'Token Needed';
+            setupBox.classList.remove('hidden');
+            statusText.style.color = '#fbbf24';
+            statusText.innerText = resp.cachedCount
+                ? `Cached ${resp.cachedCount} scanned forms ready. Add GitHub Token below to push.`
+                : 'Add GitHub Token once below so scans auto-publish on finish.';
+            return;
+        }
+
+        badge.className = 'badge badge-ok';
+        badge.innerText = 'Connected';
+
+        const last = resp.lastPublishStatus;
+        if (last && last.state === 'success') {
+            const when = last.updatedAt ? new Date(last.updatedAt).toLocaleString() : '';
+            statusText.style.color = '#34d399';
+            statusText.innerText = `Synced ${last.count} records${when ? ' (' + when + ')' : ''}.`;
+            if (last.commitUrl) {
+                lnkCommit.href = last.commitUrl;
+                lnkCommit.classList.remove('hidden');
+            }
+        } else if (last && last.state === 'error') {
+            statusText.style.color = '#f87171';
+            statusText.innerText = `Last error: ${last.message}`;
+        } else {
+            statusText.style.color = '#cbd5e1';
+            statusText.innerText = `Auto-publishes on scan completion to ${resp.owner}/${resp.repo}.`;
+        }
+    });
+}
+
+function updatePopupUI() {
+    sendTabCommand('getStatus', (response) => {
+        if (!response) {
+            document.getElementById('extStatus').innerText = 'Open Rajasthan SJE Dashboard tab to control live scan.';
+            return;
+        }
+
+        const state = response.state || {};
+        const count = response.count || 0;
+        const currentYear = !state.isRunning || state.currentSessionIndex >= TARGET_SESSIONS.length
+            ? 'All Completed'
+            : (TARGET_SESSIONS[state.currentSessionIndex] || 'Done');
+
+        document.getElementById('extSession').innerText = currentYear;
+        document.getElementById('extCount').innerText = `${count} Forms`;
+
+        if (!state.isRunning || state.currentSessionIndex >= TARGET_SESSIONS.length) {
+            document.getElementById('extStatus').innerText = `Finished! ${count} records ready. Click ↺ Fresh to rescan.`;
+            document.getElementById('btnToggle').innerText = '✓ Finished';
+            document.getElementById('btnToggle').className = 'btn btn-success';
+        } else if (state.isPaused) {
+            document.getElementById('extStatus').innerText = 'Scraper is paused. Click Resume.';
+            document.getElementById('btnToggle').innerText = '▶ Resume';
+            document.getElementById('btnToggle').className = 'btn btn-success';
+        } else {
+            document.getElementById('extStatus').innerText = `Scanning P${state.currentPage || 1} row #${(state.currentRowIndex || 0) + 1} (${currentYear})...`;
+            document.getElementById('btnToggle').innerText = '⏸ Pause';
+            document.getElementById('btnToggle').className = 'btn btn-primary';
+        }
     });
 }

@@ -124,7 +124,7 @@
                 </span>
             </div>
             <div class="flex items-center gap-3">
-                <span class="text-gray-500 font-medium">Preloaded from Portal: <strong>41 Applications (2024-25 & 2025-26)</strong></span>
+                <span class="text-gray-500 font-medium">Website Dataset: <strong id="preloadedBadgeText">Loading...</strong> <span id="dataUpdatedBadge" class="text-[11px] text-indigo-600 font-semibold ml-1"></span></span>
             </div>
         </div>
     </div>
@@ -363,11 +363,11 @@
                         <label class="block font-semibold text-gray-500 mb-1">Academic Year</label>
                         <select id="filterAcademicYear" class="w-full py-1.5 px-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white">
                             <option value="ALL">All Sessions (2022 to 2027)</option>
-                            <option value="2026-27">2026-27 (Upcoming)</option>
-                            <option value="2025-26">2025-26 (18 Students)</option>
-                            <option value="2024-25">2024-25 (23 Students)</option>
+                            <option value="2026-27">2026-27</option>
+                            <option value="2025-26">2025-26</option>
+                            <option value="2024-25">2024-25</option>
                             <option value="2023-24">2023-24</option>
-                            <option value="2022-23">2022-23 (34 Students)</option>
+                            <option value="2022-23">2022-23</option>
                         </select>
                     </div>
 
@@ -380,8 +380,10 @@
                             <option value="VERIFIER_OBJECTION">Objection by Verifier SJE</option>
                             <option value="STUDENT_CLARIFIED">Objection Clarified by Student</option>
                             <option value="PENDING_VERIFIER">Pending with Verifier</option>
+                            <option value="APPROVED_DLO">Approved by DLO-SJE</option>
                             <option value="DISBURSED">Scholarship Disbursed</option>
-                            <option value="REJECTED">Rejected by Verifier</option>
+                            <option value="WITHHELD">Application Withheld (SJE)</option>
+                            <option value="REJECTED">Rejected (Verifier / HQ / Institute)</option>
                             <option value="BANK_ERROR">Incorrect Acc / IFSC Code</option>
                         </select>
                     </div>
@@ -391,8 +393,8 @@
                         <label class="block font-semibold text-gray-500 mb-1">BHM Year</label>
                         <select id="filterYearOfStudy" class="w-full py-1.5 px-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white">
                             <option value="ALL">All BHM Years</option>
-                            <option value="YEAR 1">BHM Year 1</option>
-                            <option value="YEAR 2">BHM Year 2</option>
+                            <option value="YEAR 1">BHM Year 1 / Sem 1-2</option>
+                            <option value="YEAR 2">BHM Year 2 / Sem 3-4</option>
                             <option value="YEAR 3">BHM Year 3</option>
                         </select>
                     </div>
@@ -404,6 +406,9 @@
                             <option value="ALL">All Categories</option>
                             <option value="SC">SC (Scheduled Caste)</option>
                             <option value="ST">ST (Scheduled Tribe)</option>
+                            <option value="OBC">OBC (Other Backward Class)</option>
+                            <option value="SBC">SBC / MBC</option>
+                            <option value="GENERAL">GENERAL</option>
                         </select>
                     </div>
 
@@ -531,7 +536,8 @@
                             <option value="SC">SC</option>
                             <option value="ST">ST</option>
                             <option value="OBC">OBC</option>
-                            <option value="SBC/MBC">SBC/MBC</option>
+                            <option value="SBC">SBC</option>
+                            <option value="GENERAL">GENERAL</option>
                         </select>
                     </div>
                     <div>
@@ -545,11 +551,15 @@
                         <label class="block font-bold text-gray-700 mb-1">Current Status</label>
                         <select id="editStatus" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-1 focus:ring-indigo-500">
                             <option value="OBJECTION BY INSTITUTE/ SCHOOL">OBJECTION BY INSTITUTE/ SCHOOL</option>
-                            <option value="OBJECTION BY VERIFIER SJE">OBJECTION BY VERIFIER SJE</option>
+                            <option value="OBJECTION BY VERIFIER-SJE">OBJECTION BY VERIFIER-SJE</option>
                             <option value="OBJECTION CLARIFIED BY STUDENT">OBJECTION CLARIFIED BY STUDENT</option>
-                            <option value="PENDING WITH VERIFIER SJE/ DEO/ DSEO">PENDING WITH VERIFIER SJE/ DEO/ DSEO</option>
+                            <option value="PENDING WITH VERIFIER-SJE/ DEO/ DSEO">PENDING WITH VERIFIER-SJE/ DEO/ DSEO</option>
+                            <option value="APPROVED BY DLO-SJE">APPROVED BY DLO-SJE</option>
                             <option value="SCHOLARSHIP DISBURSED">SCHOLARSHIP DISBURSED</option>
-                            <option value="REJECTED BY VERIFIER SJE">REJECTED BY VERIFIER SJE</option>
+                            <option value="APPLICATION WITHHELD (BY SJE)">APPLICATION WITHHELD (BY SJE)</option>
+                            <option value="REJECTED BY VERIFIER-SJE">REJECTED BY VERIFIER-SJE</option>
+                            <option value="REJECTED BY HQ">REJECTED BY HQ</option>
+                            <option value="REJECTED BY INSTITUTE/ SCHOOL">REJECTED BY INSTITUTE/ SCHOOL</option>
                             <option value="INCORRECT ACCOUNT NUMBER OR IFSCCODE">INCORRECT ACCOUNT NUMBER OR IFSCCODE</option>
                         </select>
                     </div>
@@ -628,6 +638,7 @@
                             <option value="SC" selected>SC</option>
                             <option value="ST">ST</option>
                             <option value="OBC">OBC</option>
+                            <option value="SBC">SBC</option>
                             <option value="GENERAL">GENERAL</option>
                         </select>
                     </div>
@@ -642,10 +653,14 @@
                         <label class="block font-bold text-gray-700 mb-1">Current Status</label>
                         <select id="addStatus" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-1 focus:ring-indigo-500">
                             <option value="OBJECTION BY INSTITUTE/ SCHOOL">OBJECTION BY INSTITUTE/ SCHOOL</option>
-                            <option value="OBJECTION BY VERIFIER SJE" selected>OBJECTION BY VERIFIER SJE</option>
+                            <option value="OBJECTION BY VERIFIER-SJE" selected>OBJECTION BY VERIFIER-SJE</option>
                             <option value="OBJECTION CLARIFIED BY STUDENT">OBJECTION CLARIFIED BY STUDENT</option>
-                            <option value="PENDING WITH VERIFIER SJE/ DEO/ DSEO">PENDING WITH VERIFIER SJE/ DEO/ DSEO</option>
+                            <option value="PENDING WITH VERIFIER-SJE/ DEO/ DSEO">PENDING WITH VERIFIER-SJE/ DEO/ DSEO</option>
+                            <option value="APPROVED BY DLO-SJE">APPROVED BY DLO-SJE</option>
                             <option value="SCHOLARSHIP DISBURSED">SCHOLARSHIP DISBURSED</option>
+                            <option value="APPLICATION WITHHELD (BY SJE)">APPLICATION WITHHELD (BY SJE)</option>
+                            <option value="REJECTED BY VERIFIER-SJE">REJECTED BY VERIFIER-SJE</option>
+                            <option value="REJECTED BY HQ">REJECTED BY HQ</option>
                             <option value="INCORRECT ACCOUNT NUMBER OR IFSCCODE">INCORRECT ACCOUNT NUMBER OR IFSCCODE</option>
                         </select>
                     </div>
@@ -747,11 +762,11 @@
                 </div>
                 <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-300 text-[11px]">
                     <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Auto-cycles through sessions: <strong>2022-23 to 2026-27</strong></li>
-                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Selects Status = <strong>ALL</strong> and clicks <strong>Search</strong></li>
-                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Clicks the <strong>Eye (View)</strong> icon on each student</li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Selects Status = <strong>ALL</strong>, expands rows, and paginates all pages</li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Clicks the <strong>Eye (View)</strong> icon on every student application</li>
                     <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Extracts personal, bank, fee, and <strong>audit trail remarks</strong></li>
-                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Clicks <strong>Close</strong> & auto-dismisses <strong>"IMPORTANT INFORMATION"</strong> popup</li>
-                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Auto-downloads <strong>.xlsx</strong> and <strong>.json</strong> when done</li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Downloads master <strong>.csv</strong> &amp; <strong>.json</strong> when finished</li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Auto-publishes &amp; replaces data on <strong>GitHub Website</strong> (v5.1.0)</li>
                 </ul>
             </div>
 

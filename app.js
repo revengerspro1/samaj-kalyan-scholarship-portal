@@ -50,20 +50,40 @@ function saveCredentials(creds) {
     localStorage.setItem('scholarship_creds', JSON.stringify(creds));
 }
 
-// Load Data from LocalStorage or Default Dataset
+// Load Data from LocalStorage or Latest Published Default Dataset
 function loadStudentsData() {
     const saved = localStorage.getItem('samaj_kalyan_students');
+    const savedVersion = localStorage.getItem('samaj_kalyan_data_version') || '';
+    const remoteVersion = window.DEFAULT_DATA_VERSION || '';
+    const hasRemoteDefault = Array.isArray(window.DEFAULT_SCHOLARSHIP_DATA) && window.DEFAULT_SCHOLARSHIP_DATA.length > 0;
+
+    // Auto-replace browser cache whenever GitHub Pages serves a newer published extension snapshot
+    if (hasRemoteDefault && (!saved || (remoteVersion && savedVersion !== remoteVersion))) {
+        studentsData = JSON.parse(JSON.stringify(window.DEFAULT_SCHOLARSHIP_DATA));
+        if (remoteVersion) {
+            localStorage.setItem('samaj_kalyan_data_version', remoteVersion);
+        }
+        saveStudentsData();
+        return;
+    }
+
     if (saved) {
         try {
             studentsData = JSON.parse(saved);
         } catch (e) {
             console.error('Failed to parse saved data, loading default', e);
-            studentsData = window.DEFAULT_SCHOLARSHIP_DATA || [];
+            studentsData = JSON.parse(JSON.stringify(window.DEFAULT_SCHOLARSHIP_DATA || []));
+            saveStudentsData();
         }
     } else {
-        studentsData = window.DEFAULT_SCHOLARSHIP_DATA || [];
+        studentsData = JSON.parse(JSON.stringify(window.DEFAULT_SCHOLARSHIP_DATA || []));
         saveStudentsData();
     }
+}
+
+function isClosedApplication(student) {
+    const st = (student?.current_status || '').toUpperCase();
+    return st.includes('DISBURSED') || st.includes('REJECTED');
 }
 
 // Save Data to LocalStorage
@@ -213,8 +233,8 @@ function updateStats() {
     const pendingVerifier = studentsData.filter(s => (s.current_status || '').toUpperCase().includes('PENDING WITH VERIFIER')).length;
     const disbursed = studentsData.filter(s => (s.current_status || '').toUpperCase().includes('DISBURSED')).length;
     const bankErrors = studentsData.filter(s => (s.current_status || '').toUpperCase().includes('ACCOUNT') || (s.current_status || '').toUpperCase().includes('IFSC')).length;
-    const criticalOverdue = studentsData.filter(s => Number(s.pending_days || 0) >= 45).length;
-    const warningDays = studentsData.filter(s => Number(s.pending_days || 0) >= 30 && Number(s.pending_days || 0) < 45).length;
+    const criticalOverdue = studentsData.filter(s => !isClosedApplication(s) && Number(s.pending_days || 0) >= 45).length;
+    const warningDays = studentsData.filter(s => !isClosedApplication(s) && Number(s.pending_days || 0) >= 30 && Number(s.pending_days || 0) < 45).length;
 
     setText('statTotal', total);
     setText('statInstitute', instituteObjections);
@@ -228,6 +248,34 @@ function updateStats() {
     // Red alert banner dynamic numbers
     setText('bannerCriticalCount', criticalOverdue);
     setText('bannerInstituteCount', instituteObjections);
+
+    // Live dataset header badge & session dropdown counts
+    const yearCounts = {};
+    studentsData.forEach(s => {
+        if (s.academic_year) yearCounts[s.academic_year] = (yearCounts[s.academic_year] || 0) + 1;
+    });
+    const activeYears = Object.keys(yearCounts).sort();
+    const spanText = activeYears.length > 0 ? `${activeYears[0]} to ${activeYears[activeYears.length - 1]}` : '2022-27';
+    setText('preloadedBadgeText', `${total} Applications (${spanText})`);
+
+    if (window.DEFAULT_DATA_UPDATED_AT) {
+        const dt = new Date(window.DEFAULT_DATA_UPDATED_AT);
+        if (!isNaN(dt.getTime())) {
+            setText('dataUpdatedBadge', `• Synced ${dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`);
+        }
+    }
+
+    const yearSelect = document.getElementById('filterAcademicYear');
+    if (yearSelect) {
+        Array.from(yearSelect.options).forEach(opt => {
+            if (opt.value === 'ALL') {
+                opt.text = `All Sessions (${total} Apps)`;
+            } else {
+                const c = yearCounts[opt.value] || 0;
+                opt.text = c > 0 ? `${opt.value} (${c} Apps)` : `${opt.value} (0)`;
+            }
+        });
+    }
 }
 
 function setText(id, text) {
@@ -267,8 +315,12 @@ function getFilteredStudents() {
                 if (!curStatus.includes('CLARIFIED BY STUDENT')) return false;
             } else if (currentFilters.status === 'PENDING_VERIFIER') {
                 if (!curStatus.includes('PENDING WITH VERIFIER')) return false;
+            } else if (currentFilters.status === 'APPROVED_DLO') {
+                if (!curStatus.includes('APPROVED BY DLO')) return false;
             } else if (currentFilters.status === 'DISBURSED') {
                 if (!curStatus.includes('DISBURSED')) return false;
+            } else if (currentFilters.status === 'WITHHELD') {
+                if (!curStatus.includes('WITHHELD')) return false;
             } else if (currentFilters.status === 'REJECTED') {
                 if (!curStatus.includes('REJECTED')) return false;
             } else if (currentFilters.status === 'BANK_ERROR') {
@@ -283,16 +335,21 @@ function getFilteredStudents() {
 
         // Caste
         if (currentFilters.caste !== 'ALL') {
-            if ((student.caste_category || '').toUpperCase() !== currentFilters.caste) return false;
+            const c = (student.caste_category || '').toUpperCase();
+            if (currentFilters.caste === 'SBC') {
+                if (c !== 'SBC' && c !== 'MBC' && !c.includes('SPECIAL BACKWARD')) return false;
+            } else if (c !== currentFilters.caste) {
+                return false;
+            }
         }
 
         // Urgency
         if (currentFilters.urgency !== 'ALL') {
             const pDays = Number(student.pending_days || 0);
             if (currentFilters.urgency === 'OVERDUE_45') {
-                if (pDays < 45) return false;
+                if (isClosedApplication(student) || pDays < 45) return false;
             } else if (currentFilters.urgency === 'WARNING_30') {
-                if (pDays < 30 || pDays >= 45) return false;
+                if (isClosedApplication(student) || pDays < 30 || pDays >= 45) return false;
             } else if (currentFilters.urgency === 'INSTITUTE_ACTION') {
                 if (!(student.current_status || '').toUpperCase().includes('INSTITUTE')) return false;
             } else if (currentFilters.urgency === 'ZERO_ATTENDANCE') {
@@ -328,8 +385,17 @@ function renderStudentsTable() {
 
     tbody.innerHTML = filtered.map((item, index) => {
         const pendingDays = Number(item.pending_days || 0);
+        const statusUpper = (item.current_status || '').toUpperCase();
         let daysBadge = '';
-        if (pendingDays >= 45) {
+        if (statusUpper.includes('DISBURSED')) {
+            daysBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 w-fit">
+                <i class="fa-solid fa-circle-check text-emerald-600"></i> Disbursed
+            </span>`;
+        } else if (statusUpper.includes('REJECTED')) {
+            daysBadge = `<span class="px-2.5 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-700 border border-gray-300 flex items-center gap-1 w-fit">
+                <i class="fa-solid fa-ban text-gray-500"></i> Closed (${pendingDays}d)
+            </span>`;
+        } else if (pendingDays >= 45) {
             daysBadge = `<span class="px-2.5 py-1 text-xs font-extrabold rounded-full bg-red-100 text-red-800 border border-red-300 flex items-center gap-1 w-fit">
                 <i class="fa-solid fa-triangle-exclamation text-red-600 animate-pulse"></i> ${pendingDays} Days (Critical)
             </span>`;
@@ -350,7 +416,6 @@ function renderStudentsTable() {
             : `<span class="inline-flex items-center justify-center w-12 py-1 text-xs font-bold text-white bg-emerald-600 rounded-sm shadow-inner">${attendance}</span>`;
 
         // Status badge
-        const statusUpper = (item.current_status || '').toUpperCase();
         let statusBadge = '';
         if (statusUpper.includes('OBJECTION BY INSTITUTE')) {
             statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-rose-100 text-rose-900 border border-rose-300 inline-block">
@@ -368,9 +433,17 @@ function renderStudentsTable() {
             statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-emerald-100 text-emerald-900 border border-emerald-300 inline-block">
                 <i class="fa-solid fa-circle-check mr-1"></i> SCHOLARSHIP DISBURSED
             </span>`;
+        } else if (statusUpper.includes('APPROVED BY DLO')) {
+            statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-teal-100 text-teal-900 border border-teal-300 inline-block">
+                <i class="fa-solid fa-stamp mr-1"></i> APPROVED BY DLO-SJE
+            </span>`;
+        } else if (statusUpper.includes('WITHHELD')) {
+            statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-red-100 text-red-900 border border-red-300 inline-block">
+                <i class="fa-solid fa-hand mr-1"></i> APPLICATION WITHHELD (SJE)
+            </span>`;
         } else if (statusUpper.includes('REJECTED')) {
             statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-gray-200 text-gray-800 border border-gray-400 inline-block">
-                <i class="fa-solid fa-ban mr-1"></i> REJECTED BY VERIFIER SJE
+                <i class="fa-solid fa-ban mr-1"></i> ${escapeHtml(item.current_status)}
             </span>`;
         } else if (statusUpper.includes('ACCOUNT') || statusUpper.includes('IFSC')) {
             statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-purple-100 text-purple-900 border border-purple-300 inline-block">
@@ -378,7 +451,7 @@ function renderStudentsTable() {
             </span>`;
         } else {
             statusBadge = `<span class="px-2.5 py-1 text-xs font-bold rounded bg-amber-50 text-amber-900 border border-amber-300 inline-block">
-                <i class="fa-solid fa-hourglass-half mr-1"></i> PENDING WITH SJE
+                <i class="fa-solid fa-hourglass-half mr-1"></i> ${escapeHtml(item.current_status || 'PENDING WITH SJE')}
             </span>`;
         }
 
@@ -660,6 +733,19 @@ function searchStudentSelf() {
     resultDiv.classList.remove('hidden');
 }
 
+function setSelectValue(selectId, value, fallback = '') {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const target = (value || fallback || '').trim();
+    if (target && !Array.from(sel.options).some(o => o.value === target)) {
+        const opt = document.createElement('option');
+        opt.value = target;
+        opt.text = target;
+        sel.appendChild(opt);
+    }
+    sel.value = target;
+}
+
 // Edit Student Modal
 function openEditModal(studentId) {
     const student = studentsData.find(s => s.id === studentId);
@@ -669,10 +755,10 @@ function openEditModal(studentId) {
     document.getElementById('editStudentName').value = student.student_name || '';
     document.getElementById('editMobile').value = student.mobile_number || '';
     document.getElementById('editAppId').value = student.application_id || '';
-    document.getElementById('editAcademicYear').value = student.academic_year || '2025-26';
-    document.getElementById('editYearOfStudy').value = student.year_of_study || 'YEAR 1';
-    document.getElementById('editCaste').value = student.caste_category || 'SC';
-    document.getElementById('editStatus').value = student.current_status || '';
+    setSelectValue('editAcademicYear', student.academic_year, '2025-26');
+    setSelectValue('editYearOfStudy', student.year_of_study, 'YEAR 1');
+    setSelectValue('editCaste', student.caste_category, 'SC');
+    setSelectValue('editStatus', student.current_status, 'PENDING WITH VERIFIER-SJE/ DEO/ DSEO');
     document.getElementById('editAttendance').value = student.attendance_count ?? 1;
     document.getElementById('editPendingDays').value = student.pending_days ?? 0;
     document.getElementById('editObjection').value = student.objection_details || '';
@@ -1026,21 +1112,25 @@ function handleExcelUpload(e) {
     e.target.value = '';
 }
 
-// Reset to Default Screenshot & PDF Data
+// Reset to Published Default Dataset
 function resetToDefaultData() {
+    const defList = Array.isArray(window.DEFAULT_SCHOLARSHIP_DATA) ? window.DEFAULT_SCHOLARSHIP_DATA : [];
     Swal.fire({
-        title: 'Reset to Original Data?',
-        text: 'This will restore all 41 student records enriched with official Samaj Kalyan PDF data. Any manual edits will be overwritten.',
+        title: 'Reset to Website Dataset?',
+        text: `This will restore all ${defList.length} records from the latest published portal snapshot. Any local unsaved edits will be overwritten.`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#4f46e5',
         confirmButtonText: 'Yes, Restore Default'
     }).then((result) => {
         if (result.isConfirmed) {
-            studentsData = JSON.parse(JSON.stringify(window.DEFAULT_SCHOLARSHIP_DATA || []));
+            studentsData = JSON.parse(JSON.stringify(defList));
+            if (window.DEFAULT_DATA_VERSION) {
+                localStorage.setItem('samaj_kalyan_data_version', window.DEFAULT_DATA_VERSION);
+            }
             saveStudentsData();
             renderStudentsTable();
-            Swal.fire({ icon: 'success', title: 'Restored', text: 'All 41 records restored successfully!', timer: 1500, showConfirmButton: false });
+            Swal.fire({ icon: 'success', title: 'Restored', text: `All ${studentsData.length} records restored successfully!`, timer: 1500, showConfirmButton: false });
         }
     });
 }

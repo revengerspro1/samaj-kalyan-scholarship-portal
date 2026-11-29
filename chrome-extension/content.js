@@ -1,12 +1,12 @@
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v5.0 (MAIN WORLD)
+ * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v5.1 (MAIN WORLD)
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
-console.log("%c[Samaj Kalyan Extension v5.0] Active in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
+console.log("%c[Samaj Kalyan Extension v5.1] Active in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
 const STORAGE_KEY_STATE = 'samaj_kalyan_scraper_state_v5';
 const STORAGE_KEY_DATA = 'samaj_kalyan_scraped_data_v5';
@@ -16,12 +16,14 @@ let lastPortalAlert = '';
 let lastHeartbeat = Date.now();
 let loopRunning = false;
 let pageSizeAttempted = false;
+let lastGithubHudText = 'GitHub Auto-Sync: Ready';
+let lastGithubHudColor = '#94a3b8';
 const liveLogs = [];
 
 function addLog(msg) {
     const ts = new Date().toTimeString().slice(0, 8);
     const line = `[${ts}] ${msg}`;
-    console.log("[Samaj Kalyan v5.0]", msg);
+    console.log("[Samaj Kalyan v5.1]", msg);
     liveLogs.push(line);
     if (liveLogs.length > 4) liveLogs.shift();
     const logEl = document.getElementById('hudMiniLogs');
@@ -47,6 +49,7 @@ function createFreshState() {
     return {
         isRunning: true,
         isPaused: false,
+        completedRunPublished: false,
         currentSessionIndex: 0,
         currentPage: 1,
         currentRowIndex: 0,
@@ -626,7 +629,7 @@ function createOrUpdateHud() {
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 7px; margin-bottom: 8px;">
             <div style="font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper v5.0.1
+                Samaj Kalyan Auto-Scraper v5.1.0
             </div>
             <span style="font-size: 10px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">Page ${state.currentPage} • Row ${(state.currentRowIndex || 0) + 1}</span>
         </div>
@@ -642,16 +645,20 @@ function createOrUpdateHud() {
         </div>
         <div style="margin-bottom: 8px;">
             <div id="hudStatusMsg" style="font-size: 12px; color: #f8fafc; font-weight: 600; line-height: 1.35; min-height: 18px; word-break: break-word;">Initializing engine...</div>
+            <div id="hudGithubStatus" style="margin-top: 4px; font-size: 10px; font-weight: 600; color: ${lastGithubHudColor}; background: #0f172a; border: 1px solid #334155; border-radius: 5px; padding: 4px 6px;">${lastGithubHudText}</div>
             <div id="hudMiniLogs" style="margin-top: 5px; font-family: monospace; font-size: 10px; color: #94a3b8; background: #020617; padding: 5px 6px; border-radius: 5px; max-height: 54px; overflow: hidden; white-space: pre-wrap;">${liveLogs.join('\n') || 'Waiting for action...'}</div>
         </div>
-        <div style="display: flex; gap: 6px;">
-            <button id="hudPauseResume" style="flex: 1; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">
+        <div style="display: flex; gap: 5px;">
+            <button id="hudPauseResume" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">
                 ${state.isPaused ? '▶ Resume' : '⏸ Pause'}
             </button>
-            <button id="hudDownloadData" style="flex: 1.3; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
-                📥 Export Data
+            <button id="hudDownloadData" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
+                📥 Export
             </button>
-            <button id="hudResetData" title="Restart completely from scratch (2022-23)" style="padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid #ef4444; background: #450a0a; color: #fecaca;">
+            <button id="hudPublishGithub" title="Push scraped data to GitHub Website & replace old data" style="flex: 1.1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; background: #059669; color: white;">
+                🚀 GitHub
+            </button>
+            <button id="hudResetData" title="Restart completely from scratch (2022-23)" style="padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid #ef4444; background: #450a0a; color: #fecaca;">
                 ↺ Fresh
             </button>
         </div>
@@ -675,6 +682,11 @@ function createOrUpdateHud() {
         btnDl.onclick = () => exportScrapedData();
     }
 
+    const btnPub = document.getElementById('hudPublishGithub');
+    if (btnPub) {
+        btnPub.onclick = () => triggerGitHubPublish(false);
+    }
+
     const btnReset = document.getElementById('hudResetData');
     if (btnReset) {
         btnReset.onclick = () => {
@@ -682,6 +694,16 @@ function createOrUpdateHud() {
             window.name = '';
             location.reload();
         };
+    }
+}
+
+function setGithubHudStatus(text, color = '#94a3b8') {
+    lastGithubHudText = text;
+    lastGithubHudColor = color;
+    const el = document.getElementById('hudGithubStatus');
+    if (el) {
+        el.innerText = text;
+        el.style.color = color;
     }
 }
 
@@ -939,9 +961,14 @@ async function handleDashboardPage() {
     // 3. Check if all academic sessions finished
     if (state.currentSessionIndex >= TARGET_SESSIONS.length) {
         setHudStatus("🎉 All sessions (2022-2027) completed!");
+        const shouldAutoPublish = !state.completedRunPublished;
         state.isRunning = false;
+        state.completedRunPublished = true;
         saveState();
         exportScrapedData();
+        if (shouldAutoPublish) {
+            await triggerGitHubPublish(true);
+        }
         return;
     }
 
@@ -1373,6 +1400,129 @@ setInterval(() => {
     }
 }, 3000);
 
+// ==========================================
+// BACKGROUND BRIDGE & GITHUB AUTO-PUBLISH
+// ==========================================
+const pendingBgRequests = new Map();
+
+window.addEventListener('SK_BG_RESULT', (event) => {
+    try {
+        const msg = typeof event.detail === 'string' ? JSON.parse(event.detail) : event.detail;
+        if (!msg || !msg.requestId) return;
+        const cb = pendingBgRequests.get(msg.requestId);
+        if (cb) {
+            pendingBgRequests.delete(msg.requestId);
+            cb(msg.result);
+        }
+    } catch (e) {}
+});
+
+function callBackground(type, extraPayload = {}, timeoutMs = 25000) {
+    return new Promise((resolve) => {
+        const requestId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const timer = setTimeout(() => {
+            pendingBgRequests.delete(requestId);
+            resolve({ ok: false, bridgeMissing: true, error: 'Extension background worker unavailable (console script mode)' });
+        }, timeoutMs);
+
+        pendingBgRequests.set(requestId, (result) => {
+            clearTimeout(timer);
+            resolve(result || { ok: false, error: 'Empty response' });
+        });
+
+        window.dispatchEvent(new CustomEvent('SK_EXT_TO_BG', {
+            detail: JSON.stringify({ requestId, type, ...extraPayload })
+        }));
+    });
+}
+
+async function refreshGithubHudState() {
+    const res = await callBackground('GET_GH_STATE', {}, 2500);
+    if (!res || !res.ok) {
+        setGithubHudStatus('GitHub Auto-Sync: Console / Standalone Mode', '#94a3b8');
+        return;
+    }
+    if (!res.hasToken) {
+        setGithubHudStatus('GitHub Sync: Add Token in Extension Icon (once)', '#f59e0b');
+    } else if (res.lastPublishStatus && res.lastPublishStatus.state === 'success') {
+        const dt = res.lastPublishStatus.updatedAt ? res.lastPublishStatus.updatedAt.slice(0, 10) : '';
+        setGithubHudStatus(`✅ GitHub Synced (${res.lastPublishStatus.count} rows${dt ? ' • ' + dt : ''})`, '#34d399');
+    } else if (res.autoPublish) {
+        setGithubHudStatus(`🚀 GitHub Auto-Sync Ready (${res.owner}/${res.repo})`, '#38bdf8');
+    } else {
+        setGithubHudStatus('GitHub Auto-Publish: Manual only', '#94a3b8');
+    }
+}
+
+async function triggerGitHubPublish(auto = false) {
+    const records = getScrapedData();
+    if (!records || records.length === 0) {
+        setGithubHudStatus('⚠️ No extracted records to publish yet', '#f59e0b');
+        return { ok: false, error: 'No records extracted yet' };
+    }
+
+    setGithubHudStatus(`⏳ Replacing website data (${records.length} records)...`, '#38bdf8');
+    addLog(`Publishing ${records.length} records to GitHub website...`);
+
+    const res = await callBackground('PUBLISH_GITHUB', { records, auto }, 30000);
+    if (res && res.ok) {
+        if (res.skippedDisabled) {
+            setGithubHudStatus('GitHub Auto-Publish paused (click 🚀 GitHub to push)', '#94a3b8');
+        } else {
+            const msg = `✅ Website Updated! ${res.count} records pushed (${(res.commitSha || '').slice(0, 7)})`;
+            setGithubHudStatus(msg, '#34d399');
+            setHudStatus(`🌐 Website updated with ${res.count} records!`);
+            addLog(`GitHub commit ${(res.commitSha || '').slice(0, 7)} succeeded!`);
+        }
+    } else if (res && res.needsToken) {
+        setGithubHudStatus('⚠️ Click Extension Icon -> Save GitHub Token once!', '#f59e0b');
+        addLog('GitHub token missing: saved snapshot in extension storage.');
+    } else {
+        const errText = (res && res.error) ? res.error : 'GitHub push failed';
+        setGithubHudStatus(`❌ GitHub Error: ${errText.slice(0, 48)}`, '#f87171');
+        addLog(`GitHub publish error: ${errText}`);
+    }
+    return res;
+}
+
+window.addEventListener('SK_BG_TO_EXT', async (event) => {
+    try {
+        const msg = typeof event.detail === 'string' ? JSON.parse(event.detail) : event.detail;
+        if (!msg || !msg.action) return;
+
+        let payload = { ok: true };
+        if (msg.action === 'getStatus') {
+            reloadStateFromStorage();
+            payload = { state, count: getScrapedData().length };
+        } else if (msg.action === 'togglePause') {
+            state.isPaused = !state.isPaused;
+            saveState();
+            createOrUpdateHud();
+            if (!state.isPaused) {
+                lastHeartbeat = Date.now();
+                runScraperLoop();
+            }
+            payload = { state, count: getScrapedData().length };
+        } else if (msg.action === 'exportData') {
+            exportScrapedData();
+            payload = { ok: true, count: getScrapedData().length };
+        } else if (msg.action === 'freshRestart') {
+            wipeAllStorage();
+            window.name = '';
+            payload = { ok: true };
+            setTimeout(() => location.reload(), 150);
+        } else if (msg.action === 'publishNow') {
+            payload = await triggerGitHubPublish(false);
+        }
+
+        if (msg.requestId) {
+            window.dispatchEvent(new CustomEvent('SK_EXT_RESPONSE', {
+                detail: JSON.stringify({ requestId: msg.requestId, payload })
+            }));
+        }
+    } catch (e) {}
+});
+
 window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
         addLog("Page restored from bfcache -> resuming");
@@ -1382,4 +1532,5 @@ window.addEventListener('pageshow', (event) => {
 });
 
 createOrUpdateHud();
+refreshGithubHudState();
 runScraperLoop();
