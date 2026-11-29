@@ -301,11 +301,28 @@ function getCloseButton(doc) {
 }
 
 function getCurrentTablePage() {
+    // 1. Check explicit "Page X of Y" indicator on the page
+    const bodyText = document.body ? document.body.innerText : '';
+    const pageOfMatch = bodyText.match(/Page\s+(\d+)\s+of\s+\d+/i);
+    if (pageOfMatch) {
+        const num = parseInt(pageOfMatch[1], 10);
+        if (!isNaN(num)) return num;
+    }
+
+    // 2. Fallback: active span inside a pager row containing Page$ links or .pagination .active
     const table = getStudentTable();
     if (!table) return 1;
-    const activeSpan = table.querySelector('tr:last-child span, .pagination .active, tr.pager span');
-    if (activeSpan) {
-        const num = parseInt(activeSpan.innerText.trim(), 10);
+    const pagerRows = Array.from(table.querySelectorAll('tr')).filter(tr => tr.querySelector('a[href*="Page$"]'));
+    for (const pr of pagerRows) {
+        const activeSpan = pr.querySelector('span');
+        if (activeSpan) {
+            const num = parseInt(activeSpan.innerText.trim(), 10);
+            if (!isNaN(num)) return num;
+        }
+    }
+    const activePag = document.querySelector('.pagination .active, tr.pager span');
+    if (activePag) {
+        const num = parseInt(activePag.innerText.trim(), 10);
         if (!isNaN(num)) return num;
     }
     return 1;
@@ -313,9 +330,11 @@ function getCurrentTablePage() {
 
 function getPageLink(doc, pageNum) {
     const root = doc || document;
-    const pageLinks = Array.from(root.querySelectorAll('table[id*="Grid"] tr:last-child a, .pagination a, tr.pager a, table tr:last-child td a'));
+    const pageLinks = Array.from(root.querySelectorAll('a[href*="Page$"], table[id*="Grid"] tr:last-child a, .pagination a, tr.pager a, table tr:last-child td a'));
     for (const a of pageLinks) {
-        if (a.innerText.trim() === String(pageNum)) {
+        const txt = (a.innerText || '').trim();
+        const href = a.getAttribute('href') || '';
+        if (txt === String(pageNum) || href.includes(`'Page$${pageNum}'`) || href.includes(`"Page$${pageNum}"`)) {
             return a;
         }
     }
@@ -768,7 +787,7 @@ async function handleDashboardPage() {
         if (targetPageBtn) {
             setHudStatus(`Navigating to table page ${state.currentPage}...`);
             triggerNativeClick(targetPageBtn);
-            await sleep(2000);
+            setTimeout(runScraperLoop, 2500);
             return;
         }
     }
