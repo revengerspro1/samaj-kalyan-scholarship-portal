@@ -33,6 +33,13 @@ document.addEventListener('DOMContentLoaded', () => {
     checkRoleAccess();
     updateClock();
     setInterval(updateClock, 1000);
+
+    try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('wa') === 'alerts') {
+            setTimeout(() => openWhatsAppCampaignModal(), 300);
+        }
+    } catch (e) {}
 });
 
 // Initialize Credentials
@@ -276,6 +283,40 @@ function updateStats() {
             }
         });
     }
+
+    // Update Auto WhatsApp Alert badges & banner
+    const actionable = studentsData.filter(s => isActionableStudent(s));
+    setText('waActionableBadge', actionable.length);
+    const waHist = getWaHistory();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const unnotified = actionable.filter(s => {
+        const entry = waHist[s.application_id];
+        return !entry || (Date.now() - (entry.sentAt || 0) > weekMs);
+    });
+    setText('waUnnotifiedCount', unnotified.length);
+    const waBanner = document.getElementById('waAlertBanner');
+    if (waBanner) {
+        if (unnotified.length > 0 && !sessionStorage.getItem('sk_wa_banner_dismissed')) {
+            waBanner.classList.remove('hidden');
+        } else {
+            waBanner.classList.add('hidden');
+        }
+    }
+}
+
+function isActionableStudent(student) {
+    const st = (student?.current_status || '').toUpperCase();
+    if (!st || st.includes('DISBURSED') || st.includes('REJECTED') || st.includes('APPROVED BY DLO')) {
+        return false;
+    }
+    return (
+        st.includes('OBJECTION') ||
+        st.includes('INCORRECT') ||
+        st.includes('ACCOUNT') ||
+        st.includes('IFSC') ||
+        st.includes('WITHHELD') ||
+        st.includes('CLARIFIED')
+    );
 }
 
 function setText(id, text) {
@@ -509,6 +550,11 @@ function renderStudentsTable() {
                 </td>
                 <td class="px-4 py-3 text-center whitespace-nowrap">
                     <div class="flex items-center justify-center gap-1">
+                        <button onclick="openViewModal(${item.id})" 
+                                class="p-1.5 text-emerald-600 hover:text-emerald-900 hover:bg-emerald-50 rounded transition" 
+                                title="View Full Application, Solution & Audit Trail">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
                         <button onclick="openEditModal(${item.id})" 
                                 class="p-1.5 text-indigo-600 hover:text-indigo-900 hover:bg-indigo-50 rounded transition" 
                                 title="Edit / Update Objection">
@@ -609,32 +655,130 @@ function getStatusCounts() {
     return { institute, verifier, clarified, pending, disbursed, others };
 }
 
-// WhatsApp Integration with Exact Details
+const OBJECTION_FIX_RULES = [
+    {
+        key: 'attendance',
+        match: (s, obj, st) => Number(s.attendance_count || 0) === 0 || /ATTEND|ATTENDANCE|ATTENDENCE|उपस्थिति/i.test(obj),
+        hi: 'कॉलेज आकर आधार बायोमेट्रिक मशीन पर अपनी मासिक उपस्थिति दर्ज कराएं, उसके बाद कॉलेज द्वारा आपका फॉर्म फॉरवर्ड किया जाएगा।',
+        en: 'Visit college immediately and mark Aadhaar biometric attendance.'
+    },
+    {
+        key: 'fee',
+        match: (s, obj, st) => /फीस|शुल्क|रसीद|रशीद|FEES?|RECEIPT|RASHID|RASEED|NOT PAID/i.test(obj),
+        hi: 'कॉलेज कार्यालय से वर्तमान सत्र की संस्था प्रधान (Principal) की मुहर व हस्ताक्षर सहित PAID ओरिजिनल फीस रसीद लें (सही दिनांक सहित) और SSO पोर्टल पर स्पष्ट PDF अपलोड करें।',
+        en: 'Collect Principal-signed & stamped original PAID Fee Receipt with correct date from college and upload clear PDF on SSO.'
+    },
+    {
+        key: 'marksheet',
+        match: (s, obj, st) => /अंकतालिका|MARKSHEET|अंतिम उत्तीर्ण|LAST YEAR|गत वर्ष|10\s*वी|CLASS 10|I ST YEAR|COURSE|कोर्स का वर्ष|UNIVERSITY/i.test(obj),
+        hi: 'पिछली उत्तीर्ण परीक्षा (10th / 12th / पिछले वर्ष) की ओरिजिनल अंकतालिका की स्पष्ट PDF अपलोड करें तथा SSO आवेदन में पिछली परीक्षा व वर्तमान कोर्स का वर्ष सही भरें।',
+        en: 'Upload clear original previous/10th/last-year marksheet PDF and correct last passed exam & current course year on SSO.'
+    },
+    {
+        key: 'caste_domicile',
+        match: (s, obj, st) => /मूल निवास|जाति|AUTOVERIFIED|AUTO-VERIFIED|DOMICILE|CASTE/i.test(obj),
+        hi: 'ई-मित्र (E-Mitra) पर जाकर अपना नया डिजिटल जाति एवं मूल निवास प्रमाण-पत्र अपने जन-आधार (Jan Aadhaar) में लिंक/अपडेट कराएं ताकि पोर्टल पर Auto-Verify हो सके।',
+        en: 'Visit E-Mitra to link/update digital Caste & Domicile certificates with Jan Aadhaar for portal auto-verification.'
+    },
+    {
+        key: 'income',
+        match: (s, obj, st) => /वार्षिक आय|ANNUAL INCOME|0\.0|शपथ पत्र|AFFIDAVIT|INCOME/i.test(obj),
+        hi: 'ई-मित्र के माध्यम से जन-आधार में परिवार की वार्षिक आय अपडेट कराएं; यदि पोर्टल पर 0.0 रुपये दिख रही हो तो नया आय प्रमाण-पत्र व स्टाम्प शपथ पत्र (Affidavit) PDF अपलोड करें।',
+        en: 'Update family annual income in Jan Aadhaar at E-Mitra; upload new income certificate + affidavit PDF if showing Rs 0.0.'
+    },
+    {
+        key: 'bank',
+        match: (s, obj, st) => /बैंक|पासबुक|PASS\s*BOOK|PASSBOOK|खाता संख्या|IFSC|ACCOUNT|ग्रामीण बैंक|INCORRECT ACCOUNT/i.test(obj) || st.includes('ACCOUNT') || st.includes('IFSC'),
+        hi: 'अपने बैंक जाकर खाते को आधार NPCI DBT से सीड कराएं, नई/बैंक प्रमाणित स्पष्ट पासबुक PDF अपलोड करें और SSO फॉर्म में सही खाता संख्या व IFSC कोड दर्ज करें।',
+        en: 'Seed bank account with Aadhaar NPCI DBT, verify Account No. & IFSC on SSO, and upload clear bank-stamped passbook PDF.'
+    },
+    {
+        key: 'gap_dropout',
+        match: (s, obj, st) => /पूर्व कोर्स|बीच में|GAP|DISCONTINU/i.test(obj),
+        hi: 'पूर्व कोर्स निरस्त/अंतराल के स्पष्ट कारण व प्रमाण-पत्र (TC / Affidavit) के साथ तुरंत कॉलेज छात्रवृत्ति कार्यालय में संपर्क करें।',
+        en: 'Contact college scholarship desk immediately with prior course TC / gap affidavit documents.'
+    },
+    {
+        key: 'withheld_file',
+        match: (s, obj, st) => st.includes('WITHHELD') || /SUSPECTED|PARA|TECH\.PROBLEM|FILE/i.test(obj),
+        hi: 'विभागीय/तकनीकी जांच (SJE File/Suspected) में लंबित है — आधार, जन-आधार, बैंक NPCI स्टेटस व फीस रसीद लेकर तुरंत कॉलेज या जिला समाज कल्याण कार्यालय (SJE) में मिलें।',
+        en: 'Flagged for departmental technical check — visit college/District SJE office urgently with Aadhaar, Bank DBT copy & fee receipt.'
+    },
+    {
+        key: 'clarified',
+        match: (s, obj, st) => st.includes('CLARIFIED BY STUDENT'),
+        hi: 'आपने दस्तावेज अपलोड कर दिए हैं; कृपया कॉलेज कार्यालय में आकर अपना आवेदन SJE को फॉरवर्ड (अग्रषित) करवाएं।',
+        en: 'Clarification uploaded — visit college office to verify biometric attendance & forward application to SJE.'
+    },
+    {
+        key: 'institute_pending',
+        match: (s, obj, st) => st.includes('OBJECTION BY INSTITUTE') && !/ATTEND|FEES?|रसीद/i.test(obj) && Number(s.attendance_count || 0) > 0,
+        hi: 'आवेदन कॉलेज स्तर पर सत्यापन हेतु लंबित है — अपनी फीस रसीद व अंकतालिका की जांच हेतु तुरंत कॉलेज छात्रवृत्ति कार्यालय में संपर्क करें ताकि फॉर्म SJE को फॉरवर्ड हो सके।',
+        en: 'Pending at institute desk — visit college office with fee receipt and marksheets so your form can be verified & forwarded to SJE.'
+    }
+];
+
+function getObjectionSolutions(student) {
+    if (!student) return [];
+    const obj = String(student.objection_details || '');
+    const st = String(student.current_status || '').toUpperCase();
+    const matched = OBJECTION_FIX_RULES.filter(rule => rule.match(student, obj, st));
+    if (matched.length === 0) {
+        matched.push({
+            key: 'general',
+            hi: 'अपनी SSO ID (sso.rajasthan.gov.in) पर लॉगिन करके वांछित दस्तावेज स्पष्ट PDF में अपलोड करें और कॉलेज कार्यालय में सत्यापन कराएं।',
+            en: 'Log in to sso.rajasthan.gov.in, upload clear PDF of requested documents, and confirm at the college desk.'
+        });
+    }
+    return matched;
+}
+
+function getNormalizedPhone(mobile) {
+    let digits = String(mobile || '').replace(/[^0-9]/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    return digits;
+}
+
+function buildStudentWhatsAppText(student) {
+    const college = 'A K International College of Hotel Management';
+    const pendingDays = Number(student.pending_days || 0);
+    const solutions = getObjectionSolutions(student);
+    const fixLines = solutions.map((s, idx) => `${idx + 1}. ${s.hi}`).join('\n');
+    const urgencyNote = pendingDays >= 45
+        ? `🔴 *अत्यंत आवश्यक चेतावनी:* आपका आवेदन *${pendingDays} दिन* से लंबित है (45 दिन की समय सीमा पार)! तुरंत निवारण न करने पर छात्रवृत्ति स्थायी रूप से निरस्त हो जाएगी।`
+        : (pendingDays >= 30
+            ? `🟠 *चेतावनी:* आवेदन *${pendingDays} दिन* से लंबित है। 45 दिन पूरे होने से पहले समाधान करें।`
+            : `🔴 *सरकारी नियम:* 45 दिन के भीतर आक्षेप का निवारण न करने पर छात्रवृत्ति स्थायी रूप से निरस्त हो जाएगी।`);
+
+    return `*महत्वपूर्ण छात्रवृत्ति सूचना (Urgent Scholarship Alert)*\n\n` +
+        `नमस्ते *${student.student_name}*${student.father_name ? ' (आत्मज श्री ' + student.father_name + ')' : ''},\n` +
+        `यह सूचना *${college}*, लक्ष्मणगढ़ (सीकर) के छात्रवृत्ति कार्यालय की तरफ से है।\n\n` +
+        `📚 *कोर्स व सत्र:* BHM (${student.year_of_study || 'YEAR 1'}) • सत्र ${student.academic_year || ''}\n` +
+        `📋 *आवेदन आईडी:* ${student.application_id}\n` +
+        `⚠️ *वर्तमान स्थिति:* ${student.current_status}\n` +
+        `📝 *आक्षेप कारण:* ${student.objection_details || 'दस्तावेज सुधार अपेक्षित'}\n` +
+        `⏳ *लंबित दिन:* ${pendingDays} दिन | *बायोमेट्रिक उपस्थिति:* ${student.attendance_count ?? 0}\n\n` +
+        `🛠️ *आक्षेप कैसे ठीक करें (How to Solve):*\n${fixLines}\n\n` +
+        `${urgencyNote}\n\n` +
+        `👉 लॉगिन करें: https://sso.rajasthan.gov.in (SJMS Scholarship) या अपने मूल दस्तावेजों सहित कॉलेज कार्यालय में संपर्क करें।\n\n` +
+        `- छात्रवृत्ति कार्यालय (A.K. International College, Laxmangarh)`;
+}
+
+// WhatsApp Integration with Exact Details & Fix Steps
 function sendWhatsApp(studentId) {
     const student = studentsData.find(s => s.id === studentId);
     if (!student) return;
 
-    let cleanPhone = (student.mobile_number || '').replace(/[^0-9]/g, '');
-    if (cleanPhone.length === 10) {
-        cleanPhone = '91' + cleanPhone;
+    const cleanPhone = getNormalizedPhone(student.mobile_number);
+    if (cleanPhone.length < 12) {
+        Swal.fire({ icon: 'warning', title: 'Invalid Mobile Number', text: `No valid 10-digit mobile number found for ${student.student_name}.` });
+        return;
     }
 
-    const college = 'A K International College of Hotel Management';
-    const pendingDays = Number(student.pending_days || 0);
-
-    const message = `*महत्वपूर्ण छात्रवृत्ति सूचना (Urgent Scholarship Alert)*%0A%0A` +
-        `नमस्ते *${student.student_name}* ${student.father_name ? '(आत्मज श्री ' + student.father_name + ')' : ''},%0A` +
-        `यह सूचना *${college}*, लक्ष्मणगढ़ (सीकर) के छात्रवृत्ति कार्यालय की तरफ से है।%0A%0A` +
-        `आपकी समाज कल्याण उत्तर मैट्रिक छात्रवृत्ति (*BHM Course - ${student.year_of_study || 'Year 1'}*) में निम्नलिखित आक्षेप (Objection) लगा हुआ है:%0A` +
-        `📋 *आवेदन आईडी:* ${student.application_id}%0A` +
-        `⚠️ *वर्तमान स्थिति:* ${student.current_status}%0A` +
-        `📝 *आक्षेप विवरण / कारण:* ${student.objection_details || 'दस्तावेज सुधार अपेक्षित'}%0A` +
-        `⏳ *लंबित दिन:* ${pendingDays} दिन%0A%0A` +
-        `🔴 *सरकारी नियम:* 45 दिन के भीतर आक्षेप का निवारण न करने पर छात्रवृत्ति स्थायी रूप से स्वतः निरस्त हो जाएगी।%0A%0A` +
-        `👉 कृपया अपनी SSO ID (sso.rajasthan.gov.in) पर लॉगिन करके तुरंत वांछित दस्तावेज अपलोड करें अथवा आवश्यक दस्तावेजों के साथ कॉलेज कार्यालय में संपर्क करें।%0A%0A` +
-        `- कॉलेज छात्रवृत्ति कार्यालय (A.K. International College)`;
-
-    const url = `https://wa.me/${cleanPhone}?text=${message}`;
+    const rawText = buildStudentWhatsAppText(student);
+    markWaSent(student);
+    updateStats();
+    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(rawText)}`;
     window.open(url, '_blank');
 }
 
@@ -720,12 +864,10 @@ function searchStudentSelf() {
             </div>
 
             <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-lg text-sm text-indigo-950">
-                <h5 class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-list-check text-indigo-600"></i> What you must do:</h5>
-                <ol class="list-decimal list-inside text-xs space-y-1 mt-2 text-indigo-900">
-                    <li>Log in to Rajasthan SSO portal (<a href="https://sso.rajasthan.gov.in" target="_blank" class="underline font-bold text-indigo-700">sso.rajasthan.gov.in</a>).</li>
-                    <li>Open <strong>SJMS (Scholarship)</strong> application and view the objection letter.</li>
-                    <li>Upload the requested document (e.g. valid Income Certificate, Fee Receipt, Bank NPCI verification, or updated Marksheet).</li>
-                    <li>Forward the application back to the institute.</li>
+                <h5 class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-list-check text-indigo-600"></i> समाधान कैसे करें (Exact Steps to Solve Your Objection):</h5>
+                <ol class="list-decimal list-inside text-xs space-y-1.5 mt-2 text-indigo-900">
+                    ${getObjectionSolutions(match).map(sol => `<li><strong>${escapeHtml(sol.hi)}</strong><span class="block pl-4 text-[11px] text-indigo-700">${escapeHtml(sol.en)}</span></li>`).join('')}
+                    <li>Log in to Rajasthan SSO (<a href="https://sso.rajasthan.gov.in" target="_blank" class="underline font-bold text-indigo-700">sso.rajasthan.gov.in</a>) -> open <strong>SJMS (Scholarship)</strong> -> upload PDF and click <strong>Forward</strong>.</li>
                 </ol>
             </div>
         </div>
@@ -900,6 +1042,14 @@ function openNoticeModal(id) {
                 <div class="text-base font-black text-rose-800">${escapeHtml(student.current_status)}</div>
                 <div class="text-xs text-rose-950 mt-1.5 leading-relaxed"><strong>Details / आक्षेप कारण:</strong> ${escapeHtml(student.objection_details || 'Pending documentation/clarification')}</div>
                 <div class="text-xs font-bold text-red-700 mt-2">Days Pending / लंबित दिन: ${pendingDays} दिन (समय सीमा: 45 दिन)</div>
+            </div>
+
+            <!-- Exact Tailored Solution Steps -->
+            <div class="mb-4 text-xs border border-indigo-200 bg-indigo-50/70 p-3 rounded">
+                <h5 class="font-bold text-indigo-950 mb-1.5">समाधान के चरण (Exact Steps to Resolve This Application):</h5>
+                <ol class="list-decimal list-inside space-y-1 text-[11px] text-indigo-900">
+                    ${getObjectionSolutions(student).map(sol => `<li><strong>${escapeHtml(sol.hi)}</strong> (${escapeHtml(sol.en)})</li>`).join('')}
+                </ol>
             </div>
 
             <!-- Required Documents Checklist -->
@@ -1298,4 +1448,429 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+// =========================================================================
+// VIEW FULL APPLICATION DETAILS, SOLUTION & AUDIT TRAIL MODAL
+// =========================================================================
+function openViewModal(studentId) {
+    const s = studentsData.find(x => x.id === studentId);
+    if (!s) return;
+
+    const auditRows = Array.isArray(s.audit_trail) ? s.audit_trail : [];
+    const auditHtml = auditRows.length > 0
+        ? `<table class="w-full text-left border-collapse border border-gray-200 text-[11px]">
+            <thead>
+                <tr class="bg-slate-800 text-white">
+                    <th class="p-2 border border-slate-700">Date</th>
+                    <th class="p-2 border border-slate-700">Status / Action</th>
+                    <th class="p-2 border border-slate-700">By</th>
+                    <th class="p-2 border border-slate-700">Remark</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${auditRows.map(a => `
+                    <tr class="odd:bg-white even:bg-slate-50">
+                        <td class="p-2 border border-gray-200 font-mono whitespace-nowrap">${escapeHtml(a.date || '-')}</td>
+                        <td class="p-2 border border-gray-200 font-bold text-slate-800">${escapeHtml(a.status || '-')}</td>
+                        <td class="p-2 border border-gray-200 font-mono">${escapeHtml(a.by || '-')}</td>
+                        <td class="p-2 border border-gray-200 text-slate-700">${escapeHtml(a.remark || '-')}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+           </table>`
+        : '<p class="text-xs text-gray-500 italic">No audit trail rows available.</p>';
+
+    const solutionsHtml = getObjectionSolutions(s).map((sol, idx) => `
+        <li class="bg-white border border-emerald-200 rounded-lg p-2.5">
+            <div class="font-bold text-emerald-950">${idx + 1}. ${escapeHtml(sol.hi)}</div>
+            <div class="text-[11px] text-emerald-700 mt-0.5">${escapeHtml(sol.en)}</div>
+        </li>
+    `).join('');
+
+    document.getElementById('viewStudentContent').innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <div><span class="text-gray-500 font-semibold">Student Name:</span> <strong class="text-slate-900">${escapeHtml(s.student_name)}</strong></div>
+            <div><span class="text-gray-500 font-semibold">Application ID:</span> <strong class="font-mono text-indigo-800">${escapeHtml(s.application_id)}</strong></div>
+            <div><span class="text-gray-500 font-semibold">Father Name:</span> <strong>${escapeHtml(s.father_name || 'N/A')}</strong></div>
+            <div><span class="text-gray-500 font-semibold">Mother Name:</span> <strong>${escapeHtml(s.mother_name || 'N/A')}</strong></div>
+            <div><span class="text-gray-500 font-semibold">Mobile:</span> <strong class="font-mono">${escapeHtml(s.mobile_number || 'N/A')}</strong></div>
+            <div><span class="text-gray-500 font-semibold">DOB / Caste:</span> <strong>${escapeHtml(s.dob || 'N/A')} (${escapeHtml(s.caste_category || '')})</strong></div>
+            <div><span class="text-gray-500 font-semibold">Jan Aadhaar:</span> <strong class="font-mono">${escapeHtml(s.jan_aadhar || 'N/A')}</strong></div>
+            <div><span class="text-gray-500 font-semibold">Aadhaar (Masked):</span> <strong class="font-mono">${escapeHtml(s.aadhaar || 'N/A')}</strong></div>
+            <div><span class="text-gray-500 font-semibold">District / Tehsil:</span> <strong>${escapeHtml(s.district || '')} / ${escapeHtml(s.tehsil || '')}</strong></div>
+            <div><span class="text-gray-500 font-semibold">Admission / Fee:</span> <strong>${escapeHtml(s.admission_date || 'N/A')} • Rs ${escapeHtml(String(s.fee_amount || s.fee_receipt_amount || '70000.00'))}</strong></div>
+            <div class="md:col-span-2 bg-white border border-gray-200 rounded-lg p-2.5">
+                <span class="text-gray-500 font-semibold">Bank Account:</span>
+                <strong class="text-slate-900">${escapeHtml(s.bank_name || 'N/A')}</strong> •
+                Acc: <strong class="font-mono">${escapeHtml(s.bank_acc || 'N/A')}</strong> •
+                IFSC: <strong class="font-mono">${escapeHtml(s.ifsc || 'N/A')}</strong>
+            </div>
+        </div>
+
+        <div class="border border-rose-200 bg-rose-50/70 rounded-xl p-3 space-y-1">
+            <div class="font-black text-rose-900 uppercase">Current Status: ${escapeHtml(s.current_status)}</div>
+            <div class="text-rose-950 font-medium">${escapeHtml(s.objection_details || 'No remarks')}</div>
+        </div>
+
+        <div class="border border-emerald-200 bg-emerald-50/50 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+                <h4 class="font-black text-emerald-900">🛠️ Step-by-Step Solution (समाधान कैसे करें)</h4>
+                <button onclick="sendWhatsApp(${s.id})" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5">
+                    <i class="fa-brands fa-whatsapp"></i> Send Fix Alert on WhatsApp
+                </button>
+            </div>
+            <ul class="space-y-1.5">${solutionsHtml}</ul>
+        </div>
+
+        <div class="space-y-2">
+            <h4 class="font-black text-slate-800">📜 Official SJE Audit Trail (${auditRows.length} entries)</h4>
+            <div class="max-h-60 overflow-y-auto">${auditHtml}</div>
+        </div>
+    `;
+    document.getElementById('viewStudentModal').classList.remove('hidden');
+}
+
+function closeViewModal() {
+    document.getElementById('viewStudentModal').classList.add('hidden');
+}
+
+// =========================================================================
+// AUTO WHATSAPP WEB ALERT & OBJECTION SOLUTION CENTER
+// =========================================================================
+const WA_HISTORY_KEY = 'samaj_kalyan_wa_history_v1';
+let waExtensionConnected = false;
+let waExtensionVersion = '';
+let waQueueItems = [];
+let waSelectedIds = new Set();
+let waPreviewStudentId = null;
+let waManualCursor = 0;
+let waCampaignRunning = false;
+let waPendingBridgeRequests = new Map();
+
+function getWaHistory() {
+    try {
+        return JSON.parse(localStorage.getItem(WA_HISTORY_KEY) || '{}');
+    } catch (e) {
+        return {};
+    }
+}
+
+function markWaSent(student, statusLabel = 'sent') {
+    if (!student || !student.application_id) return;
+    const hist = getWaHistory();
+    hist[student.application_id] = {
+        sentAt: Date.now(),
+        studentName: student.student_name,
+        mobile: student.mobile_number,
+        status: statusLabel
+    };
+    localStorage.setItem(WA_HISTORY_KEY, JSON.stringify(hist));
+}
+
+function clearWaAlertHistory() {
+    localStorage.removeItem(WA_HISTORY_KEY);
+    updateStats();
+    renderWaCampaignList();
+    Swal.fire({ icon: 'success', title: 'Alert Log Reset', text: '7-day duplicate filter cleared.', timer: 1400, showConfirmButton: false });
+}
+
+function dismissWaBanner() {
+    sessionStorage.setItem('sk_wa_banner_dismissed', '1');
+    const b = document.getElementById('waAlertBanner');
+    if (b) b.classList.add('hidden');
+}
+
+function sendPortalBridgeCmd(action, extra = {}, timeoutMs = 4000) {
+    return new Promise((resolve) => {
+        const requestId = `portal_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const timer = setTimeout(() => {
+            waPendingBridgeRequests.delete(requestId);
+            resolve(null);
+        }, timeoutMs);
+
+        waPendingBridgeRequests.set(requestId, (res) => {
+            clearTimeout(timer);
+            resolve(res);
+        });
+
+        window.dispatchEvent(new CustomEvent('SK_PORTAL_CMD', {
+            detail: JSON.stringify({ requestId, action, ...extra })
+        }));
+    });
+}
+
+window.addEventListener('SK_PORTAL_BRIDGE_READY', (event) => {
+    try {
+        const d = typeof event.detail === 'string' ? JSON.parse(event.detail) : event.detail;
+        waExtensionConnected = true;
+        waExtensionVersion = d?.version || '5.2.0';
+        updateWaBridgeBannerUI();
+    } catch (e) {}
+});
+
+window.addEventListener('SK_PORTAL_RESP', (event) => {
+    try {
+        const msg = typeof event.detail === 'string' ? JSON.parse(event.detail) : event.detail;
+        if (!msg || !msg.requestId) return;
+        const cb = waPendingBridgeRequests.get(msg.requestId);
+        if (cb) {
+            waPendingBridgeRequests.delete(msg.requestId);
+            cb(msg.payload);
+        }
+    } catch (e) {}
+});
+
+window.addEventListener('SK_PORTAL_PROGRESS', (event) => {
+    try {
+        const p = typeof event.detail === 'string' ? JSON.parse(event.detail) : event.detail;
+        if (p) applyWaCampaignProgress(p);
+    } catch (e) {}
+});
+
+function updateWaBridgeBannerUI() {
+    const box = document.getElementById('waBridgeStatusBox');
+    const title = document.getElementById('waBridgeTitle');
+    const sub = document.getElementById('waBridgeSub');
+    if (!box || !title || !sub) return;
+
+    if (waExtensionConnected) {
+        box.className = 'lg:col-span-2 bg-emerald-50 border border-emerald-300 rounded-xl p-3 flex items-center justify-between gap-3';
+        title.innerText = `✅ Chrome Extension v${waExtensionVersion} Auto-Sender Ready`;
+        sub.innerText = 'Clicking Auto-Send will message each checked student through your open web.whatsapp.com tab safely.';
+    } else {
+        box.className = 'lg:col-span-2 bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-center justify-between gap-3';
+        title.innerText = '⚠️ Reload Chrome Extension v5.2.0 for Hands-Free Auto-Send';
+        sub.innerText = 'Or use "Open Next in WhatsApp Web (Manual 1-by-1)" right below without the extension.';
+    }
+}
+
+async function openWhatsAppCampaignModal() {
+    const modal = document.getElementById('waCampaignModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+
+    renderWaCampaignList();
+
+    const ping = await sendPortalBridgeCmd('WA_PING', {}, 1500);
+    if (ping && ping.ok) {
+        waExtensionConnected = true;
+        waExtensionVersion = ping.version || '5.2.0';
+        if (ping.queue && ping.queue.running) {
+            applyWaCampaignProgress(ping.queue);
+        }
+    }
+    updateWaBridgeBannerUI();
+}
+
+function closeWhatsAppCampaignModal() {
+    const modal = document.getElementById('waCampaignModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function getFilteredWaQueue() {
+    const mode = document.getElementById('waQueueFilter')?.value || 'ALL_ACTIONABLE';
+    const skipRecent = document.getElementById('waSkipRecentCheck')?.checked !== false;
+    const hist = getWaHistory();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+
+    return studentsData.filter(s => {
+        if (!isActionableStudent(s)) return false;
+        const st = (s.current_status || '').toUpperCase();
+        const days = Number(s.pending_days || 0);
+
+        if (mode === 'OVERDUE_45' && days < 45) return false;
+        if (mode === 'ZERO_ATTENDANCE' && Number(s.attendance_count || 0) > 0) return false;
+        if (mode === 'SJE_VERIFIER' && !st.includes('OBJECTION BY VERIFIER')) return false;
+        if (mode === 'INSTITUTE' && !st.includes('OBJECTION BY INSTITUTE')) return false;
+
+        if (skipRecent) {
+            const sent = hist[s.application_id];
+            if (sent && (Date.now() - (sent.sentAt || 0) <= weekMs)) return false;
+        }
+        return true;
+    });
+}
+
+function renderWaCampaignList() {
+    const listEl = document.getElementById('waQueueList');
+    if (!listEl) return;
+
+    waQueueItems = getFilteredWaQueue();
+    waSelectedIds = new Set(
+        waQueueItems.filter(s => getNormalizedPhone(s.mobile_number).length >= 12).map(s => s.id)
+    );
+    waManualCursor = 0;
+
+    const hist = getWaHistory();
+    if (waQueueItems.length === 0) {
+        listEl.innerHTML = `<div class="p-6 text-center text-gray-500">No students match this filter (or all were already alerted within 7 days). Uncheck "Skip students alerted in last 7 days" to view everyone.</div>`;
+        updateWaSelectionCount();
+        return;
+    }
+
+    listEl.innerHTML = waQueueItems.map(s => {
+        const phoneOk = getNormalizedPhone(s.mobile_number).length >= 12;
+        const sent = hist[s.application_id];
+        const sentBadge = sent
+            ? `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-100 text-emerald-800">Sent ${new Date(sent.sentAt).toLocaleDateString('en-IN')}</span>`
+            : `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800">Pending Alert</span>`;
+
+        return `
+            <div onclick="previewWaStudent(${s.id})" class="p-2.5 flex items-start gap-2.5 hover:bg-emerald-50/50 cursor-pointer ${waPreviewStudentId === s.id ? 'bg-emerald-50' : ''}">
+                <input type="checkbox" class="mt-1 wa-row-check" data-id="${s.id}"
+                       ${waSelectedIds.has(s.id) ? 'checked' : ''} ${phoneOk ? '' : 'disabled'}
+                       onclick="event.stopPropagation(); toggleSingleWaCheckbox(${s.id}, this.checked)">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-900 truncate">${escapeHtml(s.student_name)} <span class="text-[10px] text-indigo-700 font-semibold">(${escapeHtml(s.academic_year)})</span></span>
+                        ${sentBadge}
+                    </div>
+                    <div class="text-[11px] text-slate-600 flex items-center gap-2 mt-0.5">
+                        <span class="font-mono ${phoneOk ? 'text-emerald-700 font-semibold' : 'text-red-600'}">${escapeHtml(s.mobile_number || 'No Mobile')}</span>
+                        <span>•</span>
+                        <span>${Number(s.pending_days || 0)}d pending</span>
+                        <span>•</span>
+                        <span>Att: ${s.attendance_count ?? 0}</span>
+                    </div>
+                    <div class="text-[10.5px] text-rose-800 truncate mt-0.5">${escapeHtml(s.objection_details || s.current_status)}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    updateWaSelectionCount();
+    if (waQueueItems.length > 0) {
+        previewWaStudent(waQueueItems[0].id);
+    }
+}
+
+function toggleSingleWaCheckbox(id, checked) {
+    if (checked) waSelectedIds.add(id);
+    else waSelectedIds.delete(id);
+    updateWaSelectionCount();
+}
+
+function toggleAllWaCheckboxes(checked) {
+    waSelectedIds.clear();
+    if (checked) {
+        waQueueItems.forEach(s => {
+            if (getNormalizedPhone(s.mobile_number).length >= 12) waSelectedIds.add(s.id);
+        });
+    }
+    document.querySelectorAll('.wa-row-check').forEach(cb => {
+        if (!cb.disabled) cb.checked = checked;
+    });
+    updateWaSelectionCount();
+}
+
+function updateWaSelectionCount() {
+    setText('waSelectedCount', waSelectedIds.size);
+}
+
+function previewWaStudent(studentId) {
+    const s = studentsData.find(x => x.id === studentId);
+    if (!s) return;
+    waPreviewStudentId = studentId;
+    setText('waPreviewTarget', `${s.student_name} (${s.mobile_number || 'N/A'})`);
+    const bodyEl = document.getElementById('waPreviewBody');
+    if (bodyEl) bodyEl.innerText = buildStudentWhatsAppText(s);
+    const sols = getObjectionSolutions(s);
+    setText('waPreviewFixes', `Auto-matched ${sols.length} solution step(s): ${sols.map(x => x.key).join(', ')}`);
+}
+
+function sendNextWaOneByOne() {
+    const chosen = waQueueItems.filter(s => waSelectedIds.has(s.id));
+    if (chosen.length === 0) {
+        Swal.fire({ icon: 'info', title: 'No Students Selected', text: 'Select at least one student with a valid phone number.' });
+        return;
+    }
+    if (waManualCursor >= chosen.length) waManualCursor = 0;
+    const student = chosen[waManualCursor];
+    waManualCursor++;
+    previewWaStudent(student.id);
+    sendWhatsApp(student.id);
+    renderWaCampaignList();
+}
+
+async function startWaAutoCampaign() {
+    if (!waExtensionConnected) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Chrome Extension v5.2.0 Needed',
+            html: 'To auto-send inside <strong>web.whatsapp.com</strong>:<br>1. Click <strong>Reload (↻)</strong> in <code>chrome://extensions</code> so v5.2.0 loads.<br>2. Sign into <strong>web.whatsapp.com</strong> in Chrome.<br>3. Refresh this website tab.<br><br>Or click <strong>Open Next in WhatsApp Web (Manual 1-by-1)</strong> right now.'
+        });
+        return;
+    }
+
+    const chosen = waQueueItems.filter(s => waSelectedIds.has(s.id));
+    if (chosen.length === 0) {
+        Swal.fire({ icon: 'warning', title: 'Select Students', text: 'Check at least one student to send WhatsApp alerts.' });
+        return;
+    }
+
+    const delaySec = Number(document.getElementById('waDelaySelect')?.value || '12');
+    const okConfirm = await Swal.fire({
+        title: `Auto-Send ${chosen.length} WhatsApp Alerts?`,
+        html: `This will send tailored objection &amp; fix alerts via your logged-in <strong>web.whatsapp.com</strong> tab spaced every <strong>${delaySec}–${delaySec + 4} seconds</strong>.<br><br>Keep Chrome open while it runs.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        confirmButtonText: `Yes, Auto-Send ${chosen.length}`
+    });
+    if (!okConfirm.isConfirmed) return;
+
+    const payloadItems = chosen.map(s => ({
+        id: s.id,
+        application_id: s.application_id,
+        student_name: s.student_name,
+        phone: getNormalizedPhone(s.mobile_number),
+        message: buildStudentWhatsAppText(s)
+    }));
+
+    document.getElementById('waProgressCard')?.classList.remove('hidden');
+    waCampaignRunning = true;
+
+    const resp = await sendPortalBridgeCmd('WA_START_QUEUE', { items: payloadItems, delaySeconds: delaySec }, 8000);
+    if (!resp || !resp.ok) {
+        waCampaignRunning = false;
+        Swal.fire({ icon: 'error', title: 'Could Not Start Queue', text: resp?.error || 'Extension bridge did not respond. Reload the page and extension.' });
+    }
+}
+
+async function stopWaAutoCampaign() {
+    await sendPortalBridgeCmd('WA_STOP_QUEUE', {}, 3000);
+    waCampaignRunning = false;
+}
+
+function applyWaCampaignProgress(p) {
+    const card = document.getElementById('waProgressCard');
+    if (card) card.classList.remove('hidden');
+
+    const total = Number(p.total || 0);
+    const done = Number((p.sentCount || 0) + (p.failedCount || 0));
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+
+    setText('waProgressCounter', `${done} / ${total}`);
+    const bar = document.getElementById('waProgressBar');
+    if (bar) bar.style.width = `${pct}%`;
+
+    if (p.lastItem && p.lastItem.ok && p.lastItem.application_id) {
+        const studentObj = studentsData.find(s => s.application_id === p.lastItem.application_id || s.id === p.lastItem.id);
+        if (studentObj) {
+            markWaSent(studentObj, 'auto_sent');
+            updateStats();
+        }
+    }
+
+    if (p.running) {
+        waCampaignRunning = true;
+        setText('waProgressHeadline', p.statusText || 'Sending WhatsApp alerts...');
+        setText('waProgressDetail', `Sent: ${p.sentCount || 0} • Skipped/Failed: ${p.failedCount || 0}`);
+    } else {
+        waCampaignRunning = false;
+        setText('waProgressHeadline', p.pausedReason || `✅ Campaign Finished (${p.sentCount || 0} sent, ${p.failedCount || 0} skipped/failed)`);
+        setText('waProgressDetail', p.statusText || 'Complete');
+        renderWaCampaignList();
+    }
 }

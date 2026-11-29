@@ -23,7 +23,11 @@ function sendTabCommand(action, callback) {
 document.addEventListener('DOMContentLoaded', () => {
     updatePopupUI();
     refreshGitHubState();
-    setInterval(updatePopupUI, 1200);
+    refreshWaPopupState();
+    setInterval(() => {
+        updatePopupUI();
+        refreshWaPopupState();
+    }, 1200);
 
     document.getElementById('btnToggle').addEventListener('click', () => {
         sendTabCommand('togglePause', () => updatePopupUI());
@@ -39,6 +43,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btnOpenPortal').addEventListener('click', () => {
         chrome.tabs.create({ url: 'https://sjmsnew.rajasthan.gov.in/scholarship/InstituteDashboard.aspx' });
+    });
+
+    document.getElementById('btnOpenWebsiteWa').addEventListener('click', () => {
+        chrome.tabs.create({ url: 'https://revengerspro1.github.io/samaj-kalyan-scholarship-portal/?wa=alerts' });
+    });
+
+    document.getElementById('btnStopWaPopup').addEventListener('click', () => {
+        chrome.runtime.sendMessage({ action: 'WA_STOP_QUEUE' }, () => refreshWaPopupState());
     });
 
     document.getElementById('btnToggleSetup').addEventListener('click', () => {
@@ -183,5 +195,27 @@ function updatePopupUI() {
             document.getElementById('btnToggle').innerText = '⏸ Pause';
             document.getElementById('btnToggle').className = 'btn btn-primary';
         }
+    });
+}
+
+function refreshWaPopupState() {
+    chrome.runtime.sendMessage({ action: 'WA_GET_STATUS' }, (resp) => {
+        if (!resp || !resp.ok || !resp.queue) return;
+        const q = resp.queue;
+        const card = document.getElementById('waPopupCard');
+        const badge = document.getElementById('waPopupBadge');
+        const txt = document.getElementById('waPopupText');
+        const stopBtn = document.getElementById('btnStopWaPopup');
+        if (!card) return;
+
+        if (!q.running && q.total === 0) {
+            card.classList.add('hidden');
+            return;
+        }
+        card.classList.remove('hidden');
+        badge.innerText = q.running ? `Sending ${(q.sentCount || 0) + (q.failedCount || 0)}/${q.total}` : 'Finished';
+        badge.className = q.running ? 'badge badge-ok' : 'badge badge-warn';
+        txt.innerText = q.statusText || '';
+        stopBtn.classList.toggle('hidden', !q.running);
     });
 }

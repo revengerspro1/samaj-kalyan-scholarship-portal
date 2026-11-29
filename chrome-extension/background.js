@@ -535,10 +535,253 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
             return true;
         }
 
+        if (msg.action === 'WA_PING' || msg.action === 'WA_GET_STATUS') {
+            sendResponse({ ok: true, version: '5.2.0', queue: getPublicWaState() });
+            return false;
+        }
+
+        if (msg.action === 'WA_START_QUEUE') {
+            if (!isAllowedPortalSender(sender)) {
+                sendResponse({ ok: false, error: 'Unauthorized origin for WhatsApp queue' });
+                return false;
+            }
+            startWaCampaign(msg.items, msg.delaySeconds, sender.tab?.id || null)
+                .then(res => sendResponse(res))
+                .catch(err => sendResponse({ ok: false, error: err.message }));
+            return true;
+        }
+
+        if (msg.action === 'WA_STOP_QUEUE') {
+            if (!isAllowedPortalSender(sender)) {
+                sendResponse({ ok: false, error: 'Unauthorized origin' });
+                return false;
+            }
+            stopWaCampaign();
+            sendResponse({ ok: true, queue: getPublicWaState() });
+            return false;
+        }
+
         return false;
     });
 }
 
+// =========================================================================
+// WHATSAPP WEB CAMPAIGN RUNNER (v5.2.0)
+// =========================================================================
+const waQueueState = {
+    running: false,
+    stopRequested: false,
+    total: 0,
+    sentCount: 0,
+    failedCount: 0,
+    statusText: 'Idle',
+    pausedReason: '',
+    portalTabId: null,
+    lastItem: null
+};
+
+function isAllowedPortalSender(sender) {
+    if (!sender || !sender.tab) return true; // Extension popup
+    const u = String(sender.tab.url || '').toLowerCase();
+    return (
+        u.startsWith('https://revengerspro1.github.io/samaj-kalyan-scholarship-portal') ||
+        u.startsWith('http://localhost') ||
+        u.startsWith('http://127.0.0.1') ||
+        u.startsWith('file://')
+    );
+}
+
+function getPublicWaState() {
+    return {
+        running: waQueueState.running,
+        total: waQueueState.total,
+        sentCount: waQueueState.sentCount,
+        failedCount: waQueueState.failedCount,
+        statusText: waQueueState.statusText,
+        pausedReason: waQueueState.pausedReason,
+        lastItem: waQueueState.lastItem
+    };
+}
+
+function sleepMs(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function emitWaProgress() {
+    const payload = { action: 'WA_PROGRESS', progress: getPublicWaState() };
+    if (waQueueState.portalTabId) {
+        chrome.tabs.sendMessage(waQueueState.portalTabId, payload).catch(() => {});
+    }
+    try {
+        const tabs = await chrome.tabs.query({
+            url: ['https://revengerspro1.github.io/samaj-kalyan-scholarship-portal/*', 'http://localhost/*', 'http://127.0.0.1/*']
+        });
+        for (const t of tabs) {
+            if (t.id && t.id !== waQueueState.portalTabId) {
+                chrome.tabs.sendMessage(t.id, payload).catch(() => {});
+            }
+        }
+    } catch (e) {}
+}
+
+async function getOrCreateWaTab() {
+    const existing = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
+    if (existing && existing.length > 0) {
+        return existing[0].id;
+    }
+    const created = await chrome.tabs.create({ url: 'https://web.whatsapp.com/', active: true });
+    return created.id;
+}
+
+function navigateTabAndWait(tabId, targetUrl, timeoutMs = 25000) {
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (ok) => {
+            if (settled) return;
+            settled = true;
+            chrome.tabs.onUpdated.removeListener(onUpdated);
+            clearTimeout(timer);
+            resolve(ok);
+        };
+
+        const onUpdated = (updatedTabId, changeInfo) => {
+            if (updatedTabId === tabId && changeInfo.status === 'complete') {
+                finish(true);
+            }
+        };
+
+        const timer = setTimeout(() => finish(false), timeoutMs);
+        chrome.tabs.onUpdated.addListener(onUpdated);
+        chrome.tabs.update(tabId, { url: targetUrl, active: true }).catch(() => finish(false));
+    });
+}
+
+async function dispatchSendOnWaTab(tabId, jobId, phone) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+            const resp = await chrome.tabs.sendMessage(tabId, { action: 'WA_SEND_CURRENT', jobId, phone });
+            if (resp) return resp;
+        } catch (e) {
+            // Content script may still be hydrating after navigation
+        }
+        await sleepMs(1500);
+    }
+    return { ok: false, error: 'WhatsApp Web tab did not respond (reload web.whatsapp.com and try again).' };
+}
+
+function sanitizeWaItems(rawItems) {
+    if (!Array.isArray(rawItems)) return [];
+    const clean = [];
+    for (const item of rawItems.slice(0, 200)) {
+        if (!item || typeof item !== 'object') continue;
+        const phone = String(item.phone || '').replace(/[^0-9]/g, '');
+        const msg = String(item.message || '').trim();
+        if (phone.length < 10 || !msg) continue;
+        clean.push({
+            id: item.id,
+            application_id: String(item.application_id || ''),
+            student_name: String(item.student_name || 'Student'),
+            phone: phone.length === 10 ? `91${phone}` : phone,
+            message: msg
+        });
+    }
+    return clean;
+}
+
+function stopWaCampaign() {
+    if (waQueueState.running) {
+        waQueueState.stopRequested = true;
+        waQueueState.pausedReason = 'Stopped by user';
+        waQueueState.statusText = 'Stopping after current step...';
+        emitWaProgress();
+    }
+}
+
+async function startWaCampaign(rawItems, delaySeconds, portalTabId) {
+    if (waQueueState.running) {
+        return { ok: false, error: 'A WhatsApp alert campaign is already running.' };
+    }
+
+    const items = sanitizeWaItems(rawItems);
+    if (items.length === 0) {
+        return { ok: false, error: 'No valid student phone numbers or messages found in queue.' };
+    }
+
+    const minDelayMs = Math.max(10, Math.min(45, Number(delaySeconds) || 12)) * 1000;
+
+    waQueueState.running = true;
+    waQueueState.stopRequested = false;
+    waQueueState.total = items.length;
+    waQueueState.sentCount = 0;
+    waQueueState.failedCount = 0;
+    waQueueState.pausedReason = '';
+    waQueueState.statusText = `Starting WhatsApp Web queue for ${items.length} students...`;
+    waQueueState.portalTabId = portalTabId;
+    waQueueState.lastItem = null;
+    await emitWaProgress();
+
+    // Run asynchronously so caller receives immediate start confirmation
+    (async () => {
+        try {
+            const waTabId = await getOrCreateWaTab();
+
+            for (let i = 0; i < items.length; i++) {
+                if (waQueueState.stopRequested) break;
+
+                const item = items[i];
+                const jobId = `wa_${Date.now()}_${i}_${item.phone}`;
+                waQueueState.statusText = `Opening chat (${i + 1}/${items.length}): ${item.student_name}...`;
+                waQueueState.lastItem = null;
+                await emitWaProgress();
+
+                const targetUrl = `https://web.whatsapp.com/send?phone=${encodeURIComponent(item.phone)}&text=${encodeURIComponent(item.message)}&app_absent=0`;
+                await navigateTabAndWait(waTabId, targetUrl, 25000);
+                await sleepMs(1800);
+
+                if (waQueueState.stopRequested) break;
+
+                const sendRes = await dispatchSendOnWaTab(waTabId, jobId, item.phone);
+                if (sendRes && sendRes.ok) {
+                    waQueueState.sentCount++;
+                    waQueueState.lastItem = { ...item, ok: true };
+                    waQueueState.statusText = `Sent (${i + 1}/${items.length}) to ${item.student_name}`;
+                } else if (sendRes && sendRes.needsLogin) {
+                    waQueueState.failedCount++;
+                    waQueueState.lastItem = { ...item, ok: false, error: sendRes.error };
+                    waQueueState.pausedReason = 'Paused: Scan WhatsApp Web QR code once, then start queue again.';
+                    waQueueState.statusText = waQueueState.pausedReason;
+                    break;
+                } else {
+                    waQueueState.failedCount++;
+                    waQueueState.lastItem = { ...item, ok: false, error: sendRes?.error || 'Skipped' };
+                    waQueueState.statusText = `Skipped ${item.student_name}: ${sendRes?.error || 'Unavailable'}`;
+                }
+                await emitWaProgress();
+
+                if (i < items.length - 1 && !waQueueState.stopRequested) {
+                    const jitterMs = minDelayMs + Math.floor(Math.random() * 4000);
+                    waQueueState.statusText = `Waiting ${Math.round(jitterMs / 1000)}s before next student (${i + 2}/${items.length})...`;
+                    await emitWaProgress();
+                    await sleepMs(jitterMs);
+                }
+            }
+        } catch (err) {
+            waQueueState.pausedReason = `Stopped with error: ${err.message}`;
+        } finally {
+            waQueueState.running = false;
+            if (!waQueueState.pausedReason) {
+                waQueueState.statusText = `Done! Sent ${waQueueState.sentCount} alerts (${waQueueState.failedCount} skipped/failed).`;
+            }
+            if (waQueueState.portalTabId) {
+                chrome.tabs.update(waQueueState.portalTabId, { active: true }).catch(() => {});
+            }
+            await emitWaProgress();
+        }
+    })();
+
+    return { ok: true, started: items.length };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { normalizeDataset, buildPortalFiles, utf8ToBase64, csvEscape, fnv1aHash };
+    module.exports = { normalizeDataset, buildPortalFiles, utf8ToBase64, csvEscape, fnv1aHash, sanitizeWaItems };
 }

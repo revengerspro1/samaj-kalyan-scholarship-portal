@@ -1,16 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Samaj Kalyan Scholarship Auto-Extractor (2022-2027)",
-  "version": "5.1.0",
-  "description": "Automates student scholarship extraction, biometric attendance, audit trail parsing, and auto-publishes results to GitHub Pages (2022-23 to 2026-27) on sjmsnew.rajasthan.gov.in.",
+  "version": "5.2.0",
+  "description": "Automates student scholarship extraction, auto-publishes results to GitHub Pages, and sends objection fix alerts automatically via WhatsApp Web.",
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab",
+    "tabs"
   ],
   "host_permissions": [
     "https://sjmsnew.rajasthan.gov.in/*",
     "http://sjmsnew.rajasthan.gov.in/*",
-    "https://api.github.com/*"
+    "https://api.github.com/*",
+    "https://revengerspro1.github.io/*",
+    "https://web.whatsapp.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -42,6 +45,26 @@
       ],
       "js": [
         "bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://revengerspro1.github.io/samaj-kalyan-scholarship-portal/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "portal_bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "wa_sender.js"
       ],
       "run_at": "document_idle"
     }

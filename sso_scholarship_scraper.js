@@ -630,7 +630,7 @@ function createOrUpdateHud() {
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 7px; margin-bottom: 8px;">
             <div style="font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper v5.1.0
+                Samaj Kalyan Auto-Scraper v5.2.0
             </div>
             <span style="font-size: 10px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">Page ${state.currentPage} • Row ${(state.currentRowIndex || 0) + 1}</span>
         </div>

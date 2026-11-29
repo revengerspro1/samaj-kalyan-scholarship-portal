@@ -323,6 +323,12 @@
 
                     <!-- Action Buttons -->
                     <div class="flex flex-wrap items-center gap-2">
+                        <!-- Auto WhatsApp Alert Center Button -->
+                        <button onclick="openWhatsAppCampaignModal()" class="px-3 py-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white rounded-lg text-xs font-black transition flex items-center gap-1.5 shadow-sm" title="Send Objection Alerts & Step-by-Step Solutions via WhatsApp Web">
+                            <i class="fa-brands fa-whatsapp text-sm"></i> Auto WhatsApp Alerts
+                            <span id="waActionableBadge" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-white text-emerald-800 font-black">0</span>
+                        </button>
+
                         <!-- Live SSO Scraper Button -->
                         <button onclick="openSsoModal()" class="px-3 py-2 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-lg text-xs font-black transition flex items-center gap-1.5 shadow-sm animate-pulse" title="One-Click SSO Live Data Puller (2022-2027)">
                             <i class="fa-solid fa-bolt"></i> Live SSO Auto-Scraper (2022–2027)
@@ -422,6 +428,29 @@
                             <button class="urgency-pill px-2 py-1 text-[11px] font-bold rounded bg-rose-50 text-rose-700 hover:bg-rose-100 transition" data-urgency="INSTITUTE_ACTION">Inst</button>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Auto WhatsApp Objection Alert Banner -->
+            <div id="waAlertBanner" class="hidden bg-emerald-50 border border-emerald-300 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                <div class="flex items-center gap-2.5 text-xs text-emerald-950">
+                    <span class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-base shrink-0">
+                        <i class="fa-brands fa-whatsapp"></i>
+                    </span>
+                    <div>
+                        <div class="font-extrabold">
+                            <span id="waUnnotifiedCount">0</span> student applications have pending objections without a recent WhatsApp fix alert.
+                        </div>
+                        <div class="text-[11px] text-emerald-800">
+                            Each message automatically includes the exact SJE objection reason + step-by-step Hindi & English solution steps.
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openWhatsAppCampaignModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-paper-plane"></i> Review &amp; Auto-Send Alerts
+                    </button>
+                    <button onclick="dismissWaBanner()" class="px-2 py-1.5 text-xs text-emerald-700 hover:text-emerald-950 font-semibold">Later</button>
                 </div>
             </div>
 
@@ -789,6 +818,141 @@
                         <i class="fa-solid fa-cloud-arrow-up"></i> Import Scraped JSON
                         <input type="file" id="jsonScrapedFileInput" accept=".json" class="hidden" onchange="handleScrapedJsonUpload(event)">
                     </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Full Application Details & Audit Trail Modal -->
+    <div id="viewStudentModal" class="hidden fixed inset-0 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-6 space-y-4 border border-gray-200 my-8">
+            <div class="flex items-center justify-between border-b pb-3">
+                <h3 class="text-base font-black text-gray-900 flex items-center gap-2">
+                    <i class="fa-solid fa-eye text-indigo-600"></i> Complete Application Details, Solution Steps &amp; Audit Trail
+                </h3>
+                <button onclick="closeViewModal()" class="text-gray-400 hover:text-gray-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="viewStudentContent" class="space-y-4 text-xs">
+                <!-- Populated by openViewModal() -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Auto WhatsApp Objection Alert & Solution Center Modal -->
+    <div id="waCampaignModal" class="hidden fixed inset-0 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full p-6 space-y-4 border border-emerald-200 my-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xl shadow-md">
+                        <i class="fa-brands fa-whatsapp"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-slate-900">Auto WhatsApp Web Alert &amp; Objection Solution Center</h3>
+                        <p class="text-xs text-slate-500">Automatically builds personalized Hindi + English objection fixes and sends via your logged-in WhatsApp Web</p>
+                    </div>
+                </div>
+                <button onclick="closeWhatsAppCampaignModal()" class="text-gray-400 hover:text-gray-600 text-xl">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Extension Bridge & Controls Bar -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
+                <div id="waBridgeStatusBox" class="lg:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="font-bold text-slate-800" id="waBridgeTitle">Checking Chrome Extension v5.2.0 WhatsApp Bridge...</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5" id="waBridgeSub">Keep Chrome open with web.whatsapp.com logged in for hands-free sending.</div>
+                    </div>
+                    <a href="https://web.whatsapp.com" target="_blank" class="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-700 font-bold hover:bg-slate-100 shrink-0">
+                        Open WhatsApp Web
+                    </a>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                        <label class="block font-bold text-emerald-900">Safe Delay (Anti-Ban)</label>
+                        <span class="text-[10px] text-emerald-700">Wait between students</span>
+                    </div>
+                    <select id="waDelaySelect" class="py-1.5 px-2 bg-white border border-emerald-300 rounded-lg font-bold text-emerald-900">
+                        <option value="12" selected>12–16 sec (Recommended)</option>
+                        <option value="18">18–22 sec (Extra Safe)</option>
+                        <option value="25">25–30 sec (Slow)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Queue Filter Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="waQueueFilter" onchange="renderWaCampaignList()" class="py-1.5 px-2.5 border border-gray-300 rounded-lg bg-white font-semibold">
+                        <option value="ALL_ACTIONABLE">All Actionable Objections (Institute + SJE + Bank + Withheld)</option>
+                        <option value="OVERDUE_45">Critical Overdue (&ge;45 Days Pending Only)</option>
+                        <option value="ZERO_ATTENDANCE">Biometric Attendance = 0 Only</option>
+                        <option value="SJE_VERIFIER">Verifier SJE Objections Only</option>
+                        <option value="INSTITUTE">Institute Objections Only</option>
+                    </select>
+                    <label class="inline-flex items-center gap-1.5 font-semibold text-gray-700 cursor-pointer px-2 py-1 bg-white border border-gray-300 rounded-lg">
+                        <input type="checkbox" id="waSkipRecentCheck" checked onchange="renderWaCampaignList()">
+                        <span>Skip students alerted in last 7 days</span>
+                    </label>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleAllWaCheckboxes(true)" class="px-2.5 py-1 bg-white border border-gray-300 rounded font-bold hover:bg-gray-100">Select All</button>
+                    <button type="button" onclick="toggleAllWaCheckboxes(false)" class="px-2.5 py-1 bg-white border border-gray-300 rounded font-bold hover:bg-gray-100">Deselect</button>
+                    <button type="button" onclick="clearWaAlertHistory()" class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded font-bold hover:bg-rose-100" title="Reset 7-day sent history">Reset Log</button>
+                </div>
+            </div>
+
+            <!-- Live Campaign Progress Bar (Shown when running) -->
+            <div id="waProgressCard" class="hidden bg-indigo-950 text-white rounded-xl p-4 space-y-2 border border-indigo-700">
+                <div class="flex items-center justify-between text-xs">
+                    <div class="font-bold text-emerald-300" id="waProgressHeadline">Preparing WhatsApp Web queue...</div>
+                    <div class="font-mono font-bold" id="waProgressCounter">0 / 0</div>
+                </div>
+                <div class="w-full bg-indigo-900 rounded-full h-2.5 overflow-hidden">
+                    <div id="waProgressBar" class="bg-emerald-400 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-indigo-200">
+                    <span id="waProgressDetail">Waiting for WhatsApp Web...</span>
+                    <button type="button" onclick="stopWaAutoCampaign()" class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded">⏹ Stop Queue</button>
+                </div>
+            </div>
+
+            <!-- Split View: Student Queue + Live Personalized Message Preview -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div class="lg:col-span-7 border border-gray-200 rounded-xl overflow-hidden flex flex-col max-h-[340px]">
+                    <div class="bg-slate-800 text-white px-3 py-2 text-xs font-bold flex items-center justify-between">
+                        <span>Target Queue (<span id="waSelectedCount">0</span> selected)</span>
+                        <span class="text-[11px] text-slate-300">Click row to preview message &amp; solution</span>
+                    </div>
+                    <div id="waQueueList" class="divide-y divide-gray-200 overflow-y-auto text-xs bg-white">
+                        <!-- Rendered by renderWaCampaignList() -->
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 border border-emerald-200 rounded-xl bg-emerald-50/40 p-3 flex flex-col justify-between space-y-2 max-h-[340px]">
+                    <div class="flex items-center justify-between border-b border-emerald-200 pb-2">
+                        <span class="text-xs font-extrabold text-emerald-950">Message &amp; Fix Preview</span>
+                        <span id="waPreviewTarget" class="text-[11px] font-mono font-bold text-emerald-700">Select a student</span>
+                    </div>
+                    <pre id="waPreviewBody" class="flex-1 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] text-slate-800 bg-white border border-emerald-200 rounded-lg p-2.5 leading-relaxed">Select a student on the left to inspect their personalized objection alert and Hindi/English solution steps.</pre>
+                    <div id="waPreviewFixes" class="text-[10px] text-emerald-800 font-semibold"></div>
+                </div>
+            </div>
+
+            <!-- Modal Footer Actions -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+                <div class="text-[11px] text-gray-500">
+                    Tips: Make sure <strong>web.whatsapp.com</strong> is signed in before starting Auto-Send. Sent alerts are saved in your browser for 7 days.
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="sendNextWaOneByOne()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs border border-slate-300 transition">
+                        Open Next in WhatsApp Web (Manual 1-by-1)
+                    </button>
+                    <button type="button" id="btnStartWaAuto" onclick="startWaAutoCampaign()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs shadow-md transition flex items-center gap-1.5">
+                        <i class="fa-brands fa-whatsapp"></i> Auto-Send Selected via WhatsApp Web
+                    </button>
                 </div>
             </div>
         </div>
