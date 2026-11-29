@@ -225,12 +225,25 @@ function getStatusSelect() {
 }
 
 function getSearchButton() {
-    const direct = document.querySelector('input[id*="btnSearch"], button[id*="btnSearch"], input[id*="Search"], input[value="Search"], input[value="खोजें"]');
-    if (direct) return direct;
-    const candidates = Array.from(document.querySelectorAll('input[type="button"], input[type="submit"], button, a, div[role="button"]'));
+    // Only inspect clickable elements (never match text inputs like txtSearch / Enter Value)
+    const clickableSelector = 'input[type="button"], input[type="submit"], input[type="image"], button, a, div[role="button"]';
+    const candidates = Array.from(document.querySelectorAll(clickableSelector));
+
+    // 1. Exact text/value match for "Search" or "खोजें"
     for (const b of candidates) {
-        const val = (b.value || b.innerText || '').trim();
+        if (!isVisible(b)) continue;
+        const val = (b.value || b.innerText || b.textContent || '').trim();
         if (/^search$/i.test(val) || /^खोजें$/i.test(val)) {
+            return b;
+        }
+    }
+
+    // 2. Fallback: clickable element with btnSearch / Search in id or onclick
+    for (const b of candidates) {
+        if (!isVisible(b)) continue;
+        const id = (b.id || '').toLowerCase();
+        const val = (b.value || b.innerText || '').trim().toLowerCase();
+        if (id.includes('btnsearch') || id.includes('lnksearch') || (id.includes('search') && val.includes('search'))) {
             return b;
         }
     }
@@ -640,6 +653,22 @@ async function handleDashboardPage() {
         return;
     }
 
+    // Ensure Status is set to ALL
+    let statusChanged = false;
+    if (statusSelect) {
+        const currentStatusText = (statusSelect.options[statusSelect.selectedIndex]?.text || '').trim().toUpperCase();
+        if (currentStatusText !== 'ALL') {
+            for (let i = 0; i < statusSelect.options.length; i++) {
+                if (statusSelect.options[i].text.trim().toUpperCase() === 'ALL' || statusSelect.options[i].value.trim().toUpperCase() === 'ALL') {
+                    statusSelect.selectedIndex = i;
+                    statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                    statusChanged = true;
+                    break;
+                }
+            }
+        }
+    }
+
     // Check if Academic Session is selected
     const currentSelectedYear = yearSelect.options[yearSelect.selectedIndex]?.text || '';
     if (!currentSelectedYear.includes(targetYear)) {
@@ -661,41 +690,47 @@ async function handleDashboardPage() {
             state.currentRowIndex = 0;
             state.currentPage = 1;
             state.lastSearchedSession = null;
+            state.searchRetries = 0;
             state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
         }
 
-        if (statusSelect) {
-            for (let i = 0; i < statusSelect.options.length; i++) {
-                if (statusSelect.options[i].text.toUpperCase() === 'ALL' || statusSelect.options[i].value.toUpperCase() === 'ALL') {
-                    statusSelect.selectedIndex = i;
-                    statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                    break;
-                }
-            }
-        }
-
         await sleep(800);
         setHudStatus(`Clicking Search for ${targetYear}...`);
         state.lastSearchedSession = targetYear;
+        state.searchRetries = 1;
         saveState();
-        triggerNativeClick(searchBtn);
+        triggerNativeClick(getSearchButton() || searchBtn);
+        setTimeout(runScraperLoop, 2500);
+        return;
+    }
+
+    if (statusChanged) {
+        await sleep(500);
+        setHudStatus(`Status set to ALL. Clicking Search for ${targetYear}...`);
+        state.lastSearchedSession = targetYear;
+        state.searchRetries = 1;
+        saveState();
+        triggerNativeClick(getSearchButton() || searchBtn);
+        setTimeout(runScraperLoop, 2500);
         return;
     }
 
     // Table locate
     const table = getStudentTable();
     if (!table) {
-        if (state.lastSearchedSession === targetYear) {
-            // Already clicked search for this session and table is still not present: no records for this year!
+        const retries = state.lastSearchedSession === targetYear ? (state.searchRetries || 0) : 0;
+        if (retries >= 2) {
+            // Already clicked search twice for this session and table is still not present: no records for this year!
             setHudStatus(`No applications found for ${targetYear}. Moving to next session.`);
             await sleep(1500);
             state.currentSessionIndex++;
             state.currentRowIndex = 0;
             state.currentPage = 1;
             state.lastSearchedSession = null;
+            state.searchRetries = 0;
             state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
@@ -704,11 +739,11 @@ async function handleDashboardPage() {
 
         // Table is not loaded yet: click Search to load records!
         state.lastSearchedSession = targetYear;
+        state.searchRetries = retries + 1;
         saveState();
-        setHudStatus(`Clicking Search to load records for ${targetYear}...`);
-        triggerNativeClick(searchBtn);
-        await sleep(2500);
-        setTimeout(runScraperLoop, 1000);
+        setHudStatus(`Clicking Search to load records for ${targetYear} (Attempt ${state.searchRetries})...`);
+        triggerNativeClick(getSearchButton() || searchBtn);
+        setTimeout(runScraperLoop, 2500);
         return;
     }
 
