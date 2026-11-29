@@ -84,6 +84,10 @@ function addStudentData(record) {
                 if (k === 'audit_trail' && Array.isArray(prev[k]) && prev[k].length > 0 && (!Array.isArray(record[k]) || record[k].length === 0)) {
                     continue;
                 }
+                if (k === 'form_extracted') {
+                    prev.form_extracted = Boolean(prev.form_extracted || record.form_extracted);
+                    continue;
+                }
                 prev[k] = record[k];
             }
         }
@@ -92,6 +96,15 @@ function addStudentData(record) {
         existing.push(record);
     }
     saveScrapedData(existing);
+}
+
+function isRowExtracted(appId, studentName) {
+    const data = getScrapedData();
+    const cleanId = (appId || '').split('\n')[0].replace(/Current Status.*$/i, '').trim().split(' ')[0];
+    return data.some(d => d.form_extracted === true && (
+        (cleanId && d.application_id && d.application_id.split(' ')[0] === cleanId) ||
+        (studentName && d.student_name && d.student_name.toUpperCase() === studentName.toUpperCase())
+    ));
 }
 
 // ==========================================
@@ -547,6 +560,7 @@ function extractCurrentFormFields(container) {
         current_status: current_status || 'PENDING',
         objection_details: latestObjection || 'Document verification in progress',
         audit_trail: auditTrail,
+        form_extracted: true,
         institute: 'A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)'
     };
 }
@@ -777,6 +791,37 @@ async function handleDashboardPage() {
     // Pre-extract visible rows into memory
     preExtractTableRows(rows, targetYear);
 
+    // Find the first row on this page that has NOT been form-extracted yet
+    let nextRowIdx = -1;
+    for (let i = state.currentRowIndex; i < rows.length; i++) {
+        const cells = Array.from(rows[i].querySelectorAll('td')).map(c => c.innerText.trim());
+        const rName = cells[3] || '';
+        const rAppId = (cells[5] || '').split('\n')[0].trim();
+        if (!isRowExtracted(rAppId, rName)) {
+            nextRowIdx = i;
+            break;
+        }
+    }
+    if (nextRowIdx === -1) {
+        // Double-check from row 0 in case currentRowIndex was out of sync
+        for (let i = 0; i < Math.min(state.currentRowIndex, rows.length); i++) {
+            const cells = Array.from(rows[i].querySelectorAll('td')).map(c => c.innerText.trim());
+            const rName = cells[3] || '';
+            const rAppId = (cells[5] || '').split('\n')[0].trim();
+            if (!isRowExtracted(rAppId, rName)) {
+                nextRowIdx = i;
+                break;
+            }
+        }
+    }
+
+    if (nextRowIdx !== -1) {
+        state.currentRowIndex = nextRowIdx;
+        saveState();
+    } else {
+        state.currentRowIndex = rows.length;
+    }
+
     setHudStatus(`Session ${targetYear}: Processing record #${state.currentRowIndex + 1} of ${rows.length}...`);
 
     // Check if we reached the end of current page's rows
@@ -789,6 +834,7 @@ async function handleDashboardPage() {
             state.waitingForReturn = false;
             saveState();
             triggerNativeClick(nextPageBtn);
+            setTimeout(runScraperLoop, 2500);
             return;
         } else {
             // Done with all pages for this Academic Session!
@@ -798,6 +844,7 @@ async function handleDashboardPage() {
             state.currentPage = 1;
             state.currentRowIndex = 0;
             state.lastSearchedSession = null;
+            state.searchRetries = 0;
             state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
@@ -939,6 +986,11 @@ function downloadBlob(blob, filename) {
 // Main execution loop
 async function runScraperLoop() {
     try {
+        try {
+            const freshState = JSON.parse(localStorage.getItem(STORAGE_KEY_STATE) || 'null');
+            if (freshState) state = freshState;
+        } catch (e) {}
+
         createOrUpdateHud();
 
         if (state.isPaused) {
@@ -969,6 +1021,13 @@ async function runScraperLoop() {
         setTimeout(runScraperLoop, 2000);
     }
 }
+
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        console.log("[Samaj Kalyan Extension] Restored from bfcache, resuming loop...");
+        setTimeout(runScraperLoop, 500);
+    }
+});
 
 createOrUpdateHud();
 runScraperLoop();
