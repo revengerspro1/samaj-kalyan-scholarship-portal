@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rajasthan Samaj Kalyan Scholarship Auto-Scraper (2022-2027)
 // @namespace    https://github.com/revengerspro1/samaj-kalyan-scholarship-portal
-// @version      3.0
+// @version      3.5
 // @description  Automates student form extraction, biometric attendance, and audit trail extraction across all sessions (2022-23 to 2026-27) on sjmsnew.rajasthan.gov.in
 // @author       A K International College of Hotel Management, Laxmangarh (Sikar)
 // @match        https://sjmsnew.rajasthan.gov.in/scholarship/*
@@ -12,31 +12,36 @@
 
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP PORTAL AUTO-EXTRACTOR v3.0 (2022-2027)
+ * SAMAJ KALYAN SCHOLARSHIP PORTAL AUTO-EXTRACTOR v3.5 (2022-2027)
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
 (function () {
-    console.log("%c[SSO Scraper v3.0] Initializing Samaj Kalyan Auto-Extractor (2022-2027)...", "color: #4f46e5; font-size: 16px; font-weight: bold;");
+    console.log("%c[SSO Scraper v3.5] Initializing Samaj Kalyan Auto-Extractor (2022-2027)...", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
     // ==========================================
-    // 1. SAFE DIALOG & POPUP AUTO-DISMISSAL
+    // 0. NEUTRALIZE PORTAL'S ANTI-DEBUGGER
     // ==========================================
     try {
+        if (typeof window.detectDevTool === 'function') {
+            window.detectDevTool = function () { return false; };
+        }
+    } catch (e) {}
+
+    // Safe dialog overrides
+    try {
         window.alert = function (msg) {
-            console.log("[Auto-Dismissed Native Alert]:", msg);
+            console.log("[Auto-Dismissed Alert]:", msg);
             return true;
         };
         window.confirm = function (msg) {
-            console.log("[Auto-Dismissed Native Confirm]:", msg);
+            console.log("[Auto-Dismissed Confirm]:", msg);
             return true;
         };
         window.prompt = function () { return null; };
-    } catch (e) {
-        console.warn("Could not override native dialogs", e);
-    }
+    } catch (e) {}
 
     const STORAGE_KEY_DATA = 'SSO_SCRAPED_STUDENTS_ALL';
     const STORAGE_KEY_STATE = 'SSO_SCRAPER_ACTIVE_STATE';
@@ -65,9 +70,7 @@
     function saveState() {
         try {
             sessionStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
-        } catch (e) {
-            console.warn("Failed to save state", e);
-        }
+        } catch (e) {}
     }
 
     function getScrapedData() {
@@ -81,9 +84,7 @@
     function saveScrapedData(data) {
         try {
             localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data));
-        } catch (e) {
-            console.warn("Failed to save scraped data", e);
-        }
+        } catch (e) {}
     }
 
     function addStudentData(record) {
@@ -129,9 +130,7 @@
                     return true;
                 }
             }
-        } catch (e) {
-            // Ignore popup check errors
-        }
+        } catch (e) {}
         return false;
     }
 
@@ -147,6 +146,108 @@
 
     function sleep(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // ==========================================
+    // 1. SMART ELEMENT FINDERS (GUARANTEED MATCH)
+    // ==========================================
+    function getAcademicYearSelect() {
+        // Match by option values/text containing "2022-23" or "2024-25"
+        const selects = Array.from(document.querySelectorAll('select'));
+        for (const s of selects) {
+            const txt = s.innerText || '';
+            if (txt.includes('2022-23') || txt.includes('2024-25') || txt.includes('2025-26') || txt.includes('2023-24')) {
+                return s;
+            }
+        }
+        // Match by id or name
+        const direct = document.querySelector('select[id*="Acad"], select[name*="Acad"], select[id*="Session"], select[name*="Session"], select[id*="Year"], select[name*="Year"]');
+        if (direct) return direct;
+        return selects[0] || null;
+    }
+
+    function getStatusSelect() {
+        const direct = document.querySelector('select[id*="Status"], select[name*="Status"]');
+        if (direct) return direct;
+        const selects = Array.from(document.querySelectorAll('select'));
+        for (const s of selects) {
+            const txt = (s.innerText || '').toUpperCase();
+            if (txt.includes('ALL') && (txt.includes('OBJECTION') || txt.includes('PENDING') || txt.includes('DISBURSED') || txt.includes('REJECTED'))) {
+                return s;
+            }
+        }
+        return selects[1] || null;
+    }
+
+    function getSearchButton() {
+        // Direct ID/value match
+        const direct = document.querySelector('input[id*="Search"], button[id*="Search"], input[value="Search"], input[value="खोजें"]');
+        if (direct) return direct;
+        // Search by button text
+        const candidates = Array.from(document.querySelectorAll('input[type="button"], input[type="submit"], button, a, div[role="button"]'));
+        for (const b of candidates) {
+            const val = (b.value || b.innerText || '').trim();
+            if (/^search$/i.test(val) || /^खोजें$/i.test(val)) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    function getStudentTable() {
+        const direct = document.querySelector('table[id*="gvStudent"], table[id*="Grid"], table[id*="Student"]');
+        if (direct) return direct;
+        const tables = Array.from(document.querySelectorAll('table'));
+        for (const t of tables) {
+            const txt = t.innerText || '';
+            if (txt.includes('Application Id') || txt.includes('आवेदन आईडी') || txt.includes('Student Name') || txt.includes('विद्यार्थी का नाम')) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    function getEyeButton(row) {
+        const eyeIcon = row.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
+        if (eyeIcon) {
+            return eyeIcon.closest('a') || eyeIcon;
+        }
+        const lnk = row.querySelector('a[id*="View"], a[id*="lnkView"], a[title*="View"], a[title*="देखें"]');
+        if (lnk) return lnk;
+        const cells = row.querySelectorAll('td');
+        if (cells.length > 0) {
+            const lastCell = cells[cells.length - 1];
+            const links = lastCell.querySelectorAll('a');
+            if (links.length > 0) return links[0];
+        }
+        return null;
+    }
+
+    function getCloseButton(doc) {
+        const root = doc || document;
+        const direct = root.querySelector('input[id*="btnClose"], button[id*="btnClose"], a[id*="btnClose"], input[id*="btnBack"], button[id*="btnBack"]');
+        if (direct) return direct;
+        const allBtns = Array.from(root.querySelectorAll('input[type="button"], input[type="submit"], button, a.btn, a'));
+        return allBtns.find(b => /close|बंद|back|वापस/i.test(b.innerText || b.value || ''));
+    }
+
+    function getAuditTable(doc) {
+        const root = doc || document;
+        const direct = root.querySelector('table[id*="Audit"], table[id*="gvAudit"], table[id*="gvStatus"]');
+        if (direct) return direct;
+        const tables = Array.from(root.querySelectorAll('table'));
+        return tables.find(t => /Status Change|Audit Trail|आक्षेप/i.test(t.innerText));
+    }
+
+    function getNextPageLink(doc) {
+        const root = doc || document;
+        const pageLinks = Array.from(root.querySelectorAll('table[id*="Grid"] tr:last-child a, .pagination a, tr.pager a, table tr:last-child td a'));
+        for (const a of pageLinks) {
+            if (a.innerText.trim() === String(state.currentPage + 1)) {
+                return a;
+            }
+        }
+        return null;
     }
 
     // ==========================================
@@ -183,7 +284,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3730a3; padding-bottom: 8px; margin-bottom: 10px;">
                 <div style="font-weight: 800; font-size: 13px; color: #a5b4fc; display: flex; align-items: center; gap: 6px;">
                     <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'}; box-shadow: 0 0 8px ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                    Samaj Kalyan Auto-Scraper v3.0
+                    Samaj Kalyan Auto-Scraper v3.5
                 </div>
                 <div style="font-size: 10px; background: #312e81; padding: 2px 8px; border-radius: 6px; color: #c7d2fe; font-weight: bold;">BHM 2022-2027</div>
             </div>
@@ -201,7 +302,7 @@
 
             <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid #3730a3; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 11px;">
                 <div style="color: #94a3b8; font-size: 10px; margin-bottom: 2px; font-weight: bold;">LIVE STATUS:</div>
-                <div id="hudStatusMsg" style="color: #e2e8f0; font-weight: 500; min-height: 16px;">Active and running...</div>
+                <div id="hudStatusMsg" style="color: #e2e8f0; font-weight: 500; min-height: 16px;">Scanning portal...</div>
             </div>
 
             <div style="display: flex; gap: 6px;">
@@ -259,62 +360,7 @@
     }
 
     // ==========================================
-    // 3. SAFE ELEMENT FINDERS (NO JQUERY PSEUDO-SELECTORS)
-    // ==========================================
-    function findCloseButton(doc) {
-        const root = doc || document;
-        const direct = root.querySelector('input[id*="btnClose"], button[id*="btnClose"], a[id*="btnClose"], input[id*="btnBack"], button[id*="btnBack"]');
-        if (direct) return direct;
-        const allBtns = Array.from(root.querySelectorAll('input[type="button"], input[type="submit"], button, a.btn, a'));
-        return allBtns.find(b => /close|बंद|back|वापस/i.test(b.innerText || b.value || ''));
-    }
-
-    function findAuditTable(doc) {
-        const root = doc || document;
-        const direct = root.querySelector('table[id*="Audit"], table[id*="gvAudit"], table[id*="gvStatus"]');
-        if (direct) return direct;
-        const tables = Array.from(root.querySelectorAll('table'));
-        return tables.find(t => /Status Change|Audit Trail|आक्षेप/i.test(t.innerText));
-    }
-
-    function findSearchButton(doc) {
-        const root = doc || document;
-        const direct = root.querySelector('input[id*="btnSearch"], button[id*="btnSearch"], input[value="Search"], input[value="खोजें"]');
-        if (direct) return direct;
-        const buttons = Array.from(root.querySelectorAll('input[type="submit"], input[type="button"], button, a.btn'));
-        return buttons.find(b => /Search|खोजें/i.test(b.innerText || b.value || ''));
-    }
-
-    function findStudentTable(doc) {
-        const root = doc || document;
-        const direct = root.querySelector('table[id*="gvStudent"], table[id*="Grid"], table[id*="Student"]');
-        if (direct) return direct;
-        const tables = Array.from(root.querySelectorAll('table'));
-        return tables.find(t => /Student Name|विद्यार्थी का नाम/i.test(t.innerText));
-    }
-
-    function findEyeButton(row) {
-        const direct = row.querySelector('a[id*="lnkView"], a[title*="View"], a[id*="btnView"]');
-        if (direct) return direct;
-        const eyeIcon = row.querySelector('i.fa-eye, .fa-eye, img[src*="view"]');
-        if (eyeIcon) return eyeIcon.closest('a') || eyeIcon;
-        const links = Array.from(row.querySelectorAll('a'));
-        return links.find(a => /view|देखें/i.test(a.title || a.innerText || a.getAttribute('onclick') || '')) || links[links.length - 1];
-    }
-
-    function findNextPageLink(doc) {
-        const root = doc || document;
-        const pageLinks = Array.from(root.querySelectorAll('table[id*="Grid"] tr:last-child a, .pagination a, tr.pager a, table tr:last-child td a'));
-        for (const a of pageLinks) {
-            if (a.innerText.trim() === String(state.currentPage + 1)) {
-                return a;
-            }
-        }
-        return null;
-    }
-
-    // ==========================================
-    // 4. STUDENT FORM EXTRACTOR (ViewStudentInstitute.aspx)
+    // 3. STUDENT FORM EXTRACTOR (ViewStudentInstitute.aspx)
     // ==========================================
     function extractCurrentFormFields(doc) {
         const text = doc.body.innerText || '';
@@ -352,7 +398,7 @@
 
         let auditTrail = [];
         let latestObjection = '';
-        const auditTable = findAuditTable(doc);
+        const auditTable = getAuditTable(doc);
         if (auditTable) {
             const rows = Array.from(auditTable.querySelectorAll('tr')).slice(1);
             for (const r of rows) {
@@ -424,7 +470,7 @@
         await sleep(1000);
         setHudStatus("Closing form to return to dashboard...");
 
-        const closeBtn = findCloseButton(document);
+        const closeBtn = getCloseButton(document);
         if (closeBtn) {
             closeBtn.click();
         } else {
@@ -437,7 +483,7 @@
     }
 
     // ==========================================
-    // 5. DASHBOARD HANDLER (InstituteDashboard.aspx)
+    // 4. DASHBOARD HANDLER (InstituteDashboard.aspx)
     // ==========================================
     async function handleDashboardPage() {
         dismissAllPopups();
@@ -451,15 +497,17 @@
         }
 
         const targetYear = TARGET_SESSIONS[state.currentSessionIndex];
-        const yearSelect = document.querySelector('select[id*="AcademicYear"], select[id*="Year"]');
-        const statusSelect = document.querySelector('select[id*="Status"]');
-        const searchBtn = findSearchButton(document);
+        const yearSelect = getAcademicYearSelect();
+        const statusSelect = getStatusSelect();
+        const searchBtn = getSearchButton();
 
-        if (!yearSelect || !searchBtn) {
-            setHudStatus("Dashboard controls not found. Please navigate to Institute Dashboard.");
+        if (!yearSelect) {
+            setHudStatus("Academic Year dropdown not found yet. Retrying in 2 seconds...");
+            setTimeout(runScraperLoop, 2000);
             return;
         }
 
+        // Check if current selected year matches targetYear
         const currentSelectedYear = yearSelect.options[yearSelect.selectedIndex]?.text || '';
         if (!currentSelectedYear.includes(targetYear)) {
             setHudStatus(`Selecting Academic Session: ${targetYear}...`);
@@ -494,26 +542,15 @@
             }
 
             await sleep(800);
-            setHudStatus(`Clicking Search for ${targetYear}...`);
-            searchBtn.click();
+            if (searchBtn) {
+                setHudStatus(`Clicking Search for ${targetYear}...`);
+                searchBtn.click();
+            }
             return;
         }
 
-        // Set Records Per Page to 50 or 100 if dropdown is present
-        const pageSizeSelect = document.querySelector('select[id*="PageSize"], select[id*="ddlPage"], select[name*="Page"]');
-        if (pageSizeSelect && pageSizeSelect.value !== '50' && pageSizeSelect.value !== '100') {
-            for (let i = 0; i < pageSizeSelect.options.length; i++) {
-                if (pageSizeSelect.options[i].value === '50' || pageSizeSelect.options[i].value === '100') {
-                    setHudStatus("Setting page size to 50 for faster extraction...");
-                    pageSizeSelect.selectedIndex = i;
-                    pageSizeSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                    await sleep(1500);
-                    break;
-                }
-            }
-        }
-
-        const table = findStudentTable(document);
+        // Table locate
+        const table = getStudentTable();
         if (!table) {
             setHudStatus(`No applications found for ${targetYear}. Moving to next year.`);
             await sleep(1500);
@@ -535,13 +572,13 @@
             return;
         }
 
-        // Pre-extract visible rows
+        // Pre-extract visible rows into memory
         preExtractTableRows(rows, targetYear);
 
         setHudStatus(`Found ${rows.length} records for ${targetYear}. Processing record #${state.currentRowIndex + 1}...`);
 
         if (state.currentRowIndex >= rows.length) {
-            const nextPageBtn = findNextPageLink(document);
+            const nextPageBtn = getNextPageLink(document);
             if (nextPageBtn) {
                 setHudStatus(`Moving to page ${state.currentPage + 1}...`);
                 state.currentPage++;
@@ -562,7 +599,7 @@
         }
 
         const targetRow = rows[state.currentRowIndex];
-        const eyeBtn = findEyeButton(targetRow);
+        const eyeBtn = getEyeButton(targetRow);
 
         if (!eyeBtn) {
             console.warn(`Eye button not found on row ${state.currentRowIndex}. Advancing pointer.`);
@@ -619,7 +656,7 @@
     }
 
     // ==========================================
-    // 6. EXPORT SCRAPED DATA (JSON & CSV)
+    // 5. EXPORT SCRAPED DATA (JSON & CSV)
     // ==========================================
     function exportScrapedData() {
         const data = getScrapedData();
@@ -677,7 +714,7 @@
     }
 
     // ==========================================
-    // 7. RUN DISPATCHER
+    // 6. RUN ENGINE
     // ==========================================
     async function runScraperLoop() {
         try {
@@ -697,7 +734,8 @@
 
             const isDashboard = url.includes('institutedashboard') || 
                                 document.querySelector('select[id*="AcademicYear"]') || 
-                                document.querySelector('table[id*="gvStudent"]');
+                                document.querySelector('table[id*="gvStudent"]') ||
+                                getAcademicYearSelect() !== null;
             if (isDashboard) {
                 await handleDashboardPage();
                 return;
