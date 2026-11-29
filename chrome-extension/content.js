@@ -1,33 +1,30 @@
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v3.0 (MAIN WORLD)
+ * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v4.0 (MAIN WORLD)
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
-console.log("%c[Samaj Kalyan Extension v3.0] Active in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
+console.log("%c[Samaj Kalyan Extension v4.0] Active in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
-// Safe dialog overrides so native alerts never block
+// Safe dialog overrides so native alerts never block the automation
 try {
-    window.alert = function (msg) {
-        console.log("[Auto-Dismissed Native Alert]:", msg);
-        return true;
-    };
-    window.confirm = function (msg) {
-        console.log("[Auto-Dismissed Native Confirm]:", msg);
-        return true;
-    };
-    window.prompt = function () { return null; };
+    window.alert = function(msg) { console.log("[Auto-Dismiss Native Alert]:", msg); return true; };
+    window.confirm = function(msg) { console.log("[Auto-Dismiss Native Confirm]:", msg); return true; };
+    window.prompt = function(msg, def) { console.log("[Auto-Dismiss Native Prompt]:", msg); return def || ''; };
 } catch (e) {}
 
-const STORAGE_KEY_DATA = 'SSO_SCRAPED_STUDENTS_ALL';
-const STORAGE_KEY_STATE = 'SSO_SCRAPER_ACTIVE_STATE';
+// Storage keys
+const STORAGE_KEY_STATE = 'samaj_kalyan_scraper_state_v4';
+const STORAGE_KEY_DATA = 'samaj_kalyan_scraped_data_v4';
+
+// Academic sessions to extract: 2022-23 through 2026-27
 const TARGET_SESSIONS = ['2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
 
 let state = null;
 try {
-    state = JSON.parse(sessionStorage.getItem(STORAGE_KEY_STATE) || 'null');
+    state = JSON.parse(localStorage.getItem(STORAGE_KEY_STATE) || sessionStorage.getItem(STORAGE_KEY_STATE) || 'null');
 } catch (e) {
     state = null;
 }
@@ -40,14 +37,15 @@ if (!state) {
         currentPage: 1,
         currentRowIndex: 0,
         waitingForReturn: false,
-        lastActionTime: Date.now(),
-        totalProcessed: 0
+        lastSearchedSession: null,
+        lastActionTime: Date.now()
     };
     saveState();
 }
 
 function saveState() {
     try {
+        localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
         sessionStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
     } catch (e) {}
 }
@@ -63,22 +61,29 @@ function getScrapedData() {
 function saveScrapedData(data) {
     try {
         localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data));
+        updateHudStats();
     } catch (e) {}
 }
 
 function addStudentData(record) {
     if (!record) return;
     const existing = getScrapedData();
+    const cleanAppId = (record.application_id || '').split('\n')[0].replace(/Current Status.*$/i, '').trim();
+    if (cleanAppId) record.application_id = cleanAppId;
+
     const idx = existing.findIndex(e => 
-        (e.application_id && record.application_id && e.application_id === record.application_id) ||
+        (e.application_id && record.application_id && e.application_id.split(' ')[0] === record.application_id.split(' ')[0]) ||
         (e.student_name && record.student_name && e.student_name === record.student_name && e.academic_year === record.academic_year)
     );
 
     if (idx >= 0) {
-        // Deep merge: don't overwrite non-empty fields with empty ones
         const prev = existing[idx];
         for (const k of Object.keys(record)) {
             if (record[k] !== undefined && record[k] !== '' && record[k] !== null) {
+                // If previous had array audit_trail and new one is empty, preserve previous
+                if (k === 'audit_trail' && Array.isArray(prev[k]) && prev[k].length > 0 && (!Array.isArray(record[k]) || record[k].length === 0)) {
+                    continue;
+                }
                 prev[k] = record[k];
             }
         }
@@ -87,11 +92,10 @@ function addStudentData(record) {
         existing.push(record);
     }
     saveScrapedData(existing);
-    updateHudStats();
 }
 
 // ==========================================
-// AUTO-DISMISS POPUP MONITOR (200ms)
+// AUTO-DISMISS POPUPS & NOTICES
 // ==========================================
 setInterval(() => {
     dismissAllPopups();
@@ -102,7 +106,7 @@ function dismissAllPopups() {
         const buttons = Array.from(document.querySelectorAll('button, input[type="button"], input[type="submit"], a.btn, div.btn, span.btn, .modal-footer button, .ui-dialog-buttonpane button'));
         for (const btn of buttons) {
             const txt = (btn.innerText || btn.value || '').trim();
-            if (/^(OK|ठीक है|I AGREE|AGREE|CLOSE|बंद करें|PROCEED)$/i.test(txt)) {
+            if (/^(OK|ठीक\s*है|I\s*AGREE|AGREE|CLOSE|बंद\s*करें|PROCEED|YES|हाँ)$/i.test(txt) || (btn.id && /btnOk|btnConfirm/i.test(btn.id))) {
                 if (isVisible(btn)) {
                     console.log(`[Auto-Dismiss] Clicked '${txt}' on modal popup.`);
                     btn.click();
@@ -117,6 +121,16 @@ function dismissAllPopups() {
                 icon.click();
                 return true;
             }
+        }
+    } catch (e) {}
+    return false;
+}
+
+function hasActivePopup() {
+    try {
+        const modals = Array.from(document.querySelectorAll('.modal.in, .modal.show, .ui-dialog:not([style*="display: none"]), div[role="dialog"]'));
+        for (const m of modals) {
+            if (isVisible(m)) return true;
         }
     } catch (e) {}
     return false;
@@ -142,13 +156,16 @@ function sleep(ms) {
 function triggerNativeClick(el) {
     if (!el) return false;
 
-    // Check if element has __doPostBack in href or onclick
+    try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {}
+
     const href = el.getAttribute('href') || (el.closest('a') ? el.closest('a').getAttribute('href') : '') || '';
     if (href.includes('__doPostBack')) {
         const m = href.match(/__doPostBack\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
         if (m && typeof window.__doPostBack === 'function') {
-            console.log("[Native Trigger] Directly invoking window.__doPostBack:", m[1], m[2]);
-            window.__doPostBack(m[1], m[2] || '');
+            console.log(`[NativePostBack] Calling window.__doPostBack('${m[1]}', '${m[2]}')`);
+            window.__doPostBack(m[1], m[2]);
             return true;
         }
     }
@@ -157,19 +174,17 @@ function triggerNativeClick(el) {
     if (onclick.includes('__doPostBack')) {
         const m = onclick.match(/__doPostBack\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
         if (m && typeof window.__doPostBack === 'function') {
-            console.log("[Native Trigger] Directly invoking window.__doPostBack from onclick:", m[1]);
-            window.__doPostBack(m[1], m[2] || '');
+            console.log(`[NativePostBack] Calling window.__doPostBack('${m[1]}', '${m[2]}')`);
+            window.__doPostBack(m[1], m[2]);
             return true;
         }
     }
 
-    // Direct native click
     try {
         el.click();
         return true;
     } catch (e) {}
 
-    // Fallback mouse events
     try {
         el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
@@ -180,16 +195,20 @@ function triggerNativeClick(el) {
     return false;
 }
 
-// Smart element finders
+// ==========================================
+// DOM SELECTORS & LOCATORS
+// ==========================================
 function getAcademicYearSelect() {
+    const direct = document.querySelector('select[id*="AcademicYear"], select[id*="ddlSession"], select[name*="AcademicYear"], select[name*="Session"]');
+    if (direct) return direct;
     const selects = Array.from(document.querySelectorAll('select'));
     for (const s of selects) {
         const txt = s.innerText || '';
-        if (txt.includes('2022-23') || txt.includes('2024-25') || txt.includes('2025-26') || txt.includes('2023-24')) {
+        if (txt.includes('2022-23') || txt.includes('2023-24') || txt.includes('2024-25') || txt.includes('2025-26') || txt.includes('2026-27')) {
             return s;
         }
     }
-    return selects[0] || null;
+    return null;
 }
 
 function getStatusSelect() {
@@ -206,7 +225,7 @@ function getStatusSelect() {
 }
 
 function getSearchButton() {
-    const direct = document.querySelector('input[id*="Search"], button[id*="Search"], input[value="Search"], input[value="खोजें"]');
+    const direct = document.querySelector('input[id*="btnSearch"], button[id*="btnSearch"], input[id*="Search"], input[value="Search"], input[value="खोजें"]');
     if (direct) return direct;
     const candidates = Array.from(document.querySelectorAll('input[type="button"], input[type="submit"], button, a, div[role="button"]'));
     for (const b of candidates) {
@@ -235,15 +254,12 @@ function getEyeButton(row) {
     const cells = row.querySelectorAll('td');
     if (cells.length > 0) {
         const actionCell = cells[cells.length - 1];
-        // 1. Look for eye icon
         const eyeIcon = actionCell.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
         if (eyeIcon) {
             return eyeIcon.closest('a') || eyeIcon;
         }
-        // 2. Look for lnkView
         const lnk = actionCell.querySelector('a[id*="View"], a[id*="lnkView"], a[title*="View"], a[title*="देखें"]');
         if (lnk) return lnk;
-        // 3. Fallback: the first link in action column
         const links = actionCell.querySelectorAll('a, button, input[type="image"]');
         if (links.length > 0) return links[0];
     }
@@ -258,97 +274,103 @@ function getCloseButton(doc) {
     return allBtns.find(b => /close|बंद|back|वापस/i.test(b.innerText || b.value || ''));
 }
 
-function getNextPageLink(doc) {
+function getCurrentTablePage() {
+    const table = getStudentTable();
+    if (!table) return 1;
+    const activeSpan = table.querySelector('tr:last-child span, .pagination .active, tr.pager span');
+    if (activeSpan) {
+        const num = parseInt(activeSpan.innerText.trim(), 10);
+        if (!isNaN(num)) return num;
+    }
+    return 1;
+}
+
+function getPageLink(doc, pageNum) {
     const root = doc || document;
     const pageLinks = Array.from(root.querySelectorAll('table[id*="Grid"] tr:last-child a, .pagination a, tr.pager a, table tr:last-child td a'));
     for (const a of pageLinks) {
-        if (a.innerText.trim() === String(state.currentPage + 1)) {
+        if (a.innerText.trim() === String(pageNum)) {
             return a;
         }
     }
     return null;
 }
 
-function getVisibleModalForm() {
-    const modals = Array.from(document.querySelectorAll('.modal, div[id*="Modal"], div[id*="pnlView"], div[id*="divView"], div[id*="popup"]'));
-    for (const m of modals) {
-        if (isVisible(m)) {
-            const txt = m.innerText || '';
-            if (txt.includes('Father Name') || txt.includes('पिता का नाम') || txt.includes('Jan aadhar') || txt.includes('Bank Name')) {
-                return m;
-            }
-        }
-    }
-    return null;
+function getNextPageLink(doc) {
+    return getPageLink(doc, state.currentPage + 1);
 }
 
-// Floating HUD on screen
+function getVisibleModalForm() {
+    const modals = Array.from(document.querySelectorAll('.modal, .ui-dialog, div[role="dialog"]'));
+    return modals.find(m => isVisible(m) && (m.innerText.includes('Father Name') || m.innerText.includes('Jan aadhar') || m.innerText.includes('पिता का नाम')));
+}
+
+// ==========================================
+// FLOATING HEADS-UP DISPLAY (HUD)
+// ==========================================
 function createOrUpdateHud() {
-    let hud = document.getElementById('sso_auto_scraper_hud');
+    let hud = document.getElementById('samajKalyanHud');
     if (!hud) {
         hud = document.createElement('div');
-        hud.id = 'sso_auto_scraper_hud';
+        hud.id = 'samajKalyanHud';
         hud.style.cssText = `
             position: fixed;
-            top: 15px;
-            right: 15px;
-            width: 380px;
-            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
-            color: #ffffff;
-            border: 2px solid #6366f1;
-            border-radius: 14px;
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.6);
-            z-index: 99999999;
+            top: 12px;
+            right: 12px;
+            z-index: 999999;
+            background: rgba(15, 23, 42, 0.95);
+            color: #f8fafc;
+            border: 1px solid #3b82f6;
+            border-radius: 12px;
+            padding: 14px 18px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-size: 12px;
-            padding: 14px;
-            line-height: 1.4;
+            font-size: 13px;
+            width: 320px;
+            backdrop-filter: blur(8px);
         `;
         document.body.appendChild(hud);
     }
 
-    const dataCount = getScrapedData().length;
-    const currentYear = TARGET_SESSIONS[state.currentSessionIndex] || 'All Completed';
+    const currentYear = TARGET_SESSIONS[state.currentSessionIndex] || 'Done';
+    const totalForms = getScrapedData().length;
 
     hud.innerHTML = `
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3730a3; padding-bottom: 8px; margin-bottom: 10px;">
-            <div style="font-weight: 800; font-size: 13px; color: #a5b4fc; display: flex; align-items: center; gap: 6px;">
-                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'}; box-shadow: 0 0 8px ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper v3.0
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 8px; margin-bottom: 10px;">
+            <div style="font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
+                Samaj Kalyan Auto-Scraper v4.0
             </div>
-            <div style="font-size: 10px; background: #312e81; padding: 2px 8px; border-radius: 6px; color: #c7d2fe; font-weight: bold;">Extension Active</div>
+            <span style="font-size: 11px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">BHM 2022-2027</span>
         </div>
-
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-            <div style="background: rgba(30, 41, 59, 0.7); padding: 6px 10px; border-radius: 8px; border: 1px solid #334155;">
+            <div style="background: #1e293b; padding: 8px; border-radius: 6px;">
                 <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">Active Session</div>
-                <div style="font-weight: 800; color: #facc15; font-size: 15px;">${currentYear}</div>
+                <div style="font-size: 14px; font-weight: 700; color: #38bdf8;">${currentYear}</div>
             </div>
-            <div style="background: rgba(30, 41, 59, 0.7); padding: 6px 10px; border-radius: 8px; border: 1px solid #334155;">
+            <div style="background: #1e293b; padding: 8px; border-radius: 6px;">
                 <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">Extracted Forms</div>
-                <div style="font-weight: 800; color: #34d399; font-size: 15px;" id="hudTotalCount">${dataCount} Forms</div>
+                <div id="hudTotalCount" style="font-size: 14px; font-weight: 700; color: #4ade80;">${totalForms} Forms</div>
             </div>
         </div>
-
-        <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid #3730a3; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 11px;">
-            <div style="color: #94a3b8; font-size: 10px; margin-bottom: 2px; font-weight: bold;">LIVE STATUS:</div>
-            <div id="hudStatusMsg" style="color: #e2e8f0; font-weight: 500; min-height: 16px;">Running auto-extraction...</div>
+        <div style="margin-bottom: 12px;">
+            <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase; margin-bottom: 3px;">Live Status:</div>
+            <div id="hudStatusMsg" style="font-size: 12px; color: #e2e8f0; line-height: 1.4; min-height: 32px; word-break: break-word;">Initializing scraper engine...</div>
         </div>
-
         <div style="display: flex; gap: 6px;">
-            <button id="hudTogglePause" style="flex: 1; padding: 7px 10px; border-radius: 8px; border: none; background: #4f46e5; color: white; font-weight: 700; font-size: 11px; cursor: pointer;">
+            <button id="hudPauseResume" style="flex: 1; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">
                 ${state.isPaused ? '▶ Resume' : '⏸ Pause'}
             </button>
-            <button id="hudDownloadData" style="flex: 1.3; padding: 7px 10px; border-radius: 8px; border: none; background: #059669; color: white; font-weight: 700; font-size: 11px; cursor: pointer;">
+            <button id="hudDownloadData" style="flex: 1; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
                 📥 Export Master Data
             </button>
-            <button id="hudResetData" style="padding: 7px 10px; border-radius: 8px; border: 1px solid #dc2626; background: rgba(220, 38, 38, 0.2); color: #fca5a5; font-size: 11px; cursor: pointer;" title="Reset State to 2022-23">
+            <button id="hudResetData" title="Reset and restart from 2022-23" style="padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #475569; background: #0f172a; color: #94a3b8;">
                 ↺
             </button>
         </div>
     `;
 
-    const btnPause = document.getElementById('hudTogglePause');
+    const btnPause = document.getElementById('hudPauseResume');
     if (btnPause) {
         btnPause.onclick = () => {
             state.isPaused = !state.isPaused;
@@ -370,7 +392,8 @@ function createOrUpdateHud() {
     const btnReset = document.getElementById('hudResetData');
     if (btnReset) {
         btnReset.onclick = () => {
-            if (confirm("Reset scraper state to start fresh from 2022-23? (Extracted data will be preserved)")) {
+            if (confirm("Reset scraper state to start fresh from 2022-23?\n(Extracted forms in memory will be kept)")) {
+                localStorage.removeItem(STORAGE_KEY_STATE);
                 sessionStorage.removeItem(STORAGE_KEY_STATE);
                 location.reload();
             }
@@ -401,8 +424,13 @@ function extractCurrentFormFields(container) {
         return m ? m[1].trim() : '';
     };
 
-    const app_id = getVal(/Application ID\/[^\n]*\n([A-Z0-9/_\-\(\)\s]+)/i) || 
-                   getVal(/(SCHOLARSHIP\/[0-9-]+[^\n]*)/i);
+    let app_id = '';
+    const mApp = text.match(/(?:Application ID\/[^\n]*\n|Application ID\s*:\s*)([^\r\n]+)/i) ||
+                 text.match(/(SCHOLARSHIP\/[0-9-]+\/[0-9A-Z\(\)\s]+)/i);
+    if (mApp) {
+        app_id = mApp[1].split('\n')[0].replace(/Current Status.*$/i, '').trim();
+    }
+
     const name = getVal(/Name\/\s*नाम\s*([A-Z\s]+?)(?:Date of Birth|Father Name|Gender|\n)/i) ||
                  getVal(/Student Name\/\s*विद्यार्थी का नाम\s*([A-Z\s]+?)(?:\n|$)/i);
     const father = getVal(/Father Name\/\s*पिता\s*का\s*नाम\s*([A-Z\s]+?)(?:Gender|Caste|\n)/i) ||
@@ -427,7 +455,7 @@ function extractCurrentFormFields(container) {
     const current_status = getVal(/Current Status \(Date\/ Time\)\/[^\n]*\n([^\n\(]+)/i) ||
                            getVal(/Current Status\/[^\n]*\n([^\n]+)/i);
 
-    // Audit Trail
+    // Audit Trail parsing
     let auditTrail = [];
     let latestObjection = '';
     const tables = Array.from(root.querySelectorAll('table'));
@@ -437,15 +465,39 @@ function extractCurrentFormFields(container) {
         for (const r of rows) {
             const cells = Array.from(r.querySelectorAll('td')).map(c => c.innerText.trim());
             if (cells.length >= 4) {
-                auditTrail.push({
-                    date: cells[1] || '',
-                    status: cells[2] || '',
-                    by: cells[3] || '',
-                    remark: cells[4] || ''
-                });
-                if (!latestObjection && cells[4] && cells[4].length > 3) {
-                    latestObjection = cells[4];
+                const date = cells[1] || '';
+                const status = cells[2] || '';
+                const by = cells[3] || '';
+                const remark = cells[4] || '';
+                auditTrail.push({ date, status, by, remark });
+            }
+        }
+
+        // 1. Search for explicit objection or rejection remarks in audit trail
+        for (const item of auditTrail) {
+            const isObjection = /objection|rejected|आक्षेप|निरस्त/i.test(item.status) || /objection|rejected|आक्षेप|निरस्त/i.test(item.remark);
+            if (isObjection && item.remark && item.remark.length > 2 && !/disbursed|sanctioned/i.test(item.remark)) {
+                latestObjection = item.remark;
+                break;
+            }
+        }
+        // 2. If no objection found, look for any meaningful remark (excluding disbursed/nsp)
+        if (!latestObjection) {
+            for (const item of auditTrail) {
+                if (item.remark && item.remark.length > 3 && !/shared with nsp|disbursed/i.test(item.remark)) {
+                    latestObjection = item.remark;
+                    break;
                 }
+            }
+        }
+        // 3. Fallback based on current_status
+        if (!latestObjection) {
+            if (/disbursed/i.test(current_status)) {
+                latestObjection = 'Scholarship Disbursed';
+            } else if (/pending/i.test(current_status)) {
+                latestObjection = 'Pending Verification';
+            } else {
+                latestObjection = current_status || 'Document verification in progress';
             }
         }
     }
@@ -494,18 +546,28 @@ async function handleFormPage() {
         const formData = extractCurrentFormFields(document);
         if (formData && (formData.student_name || formData.application_id)) {
             addStudentData(formData);
-            setHudStatus(`Extracted: ${formData.student_name} (${formData.father_name ? 'Father: ' + formData.father_name : 'Saved'})`);
+            setHudStatus(`Extracted: ${formData.student_name} (Father: ${formData.father_name || 'Saved'})`);
         }
     } catch (e) {
         console.error("Error extracting form:", e);
     }
 
-    await sleep(1000);
+    await sleep(1200);
     setHudStatus("Closing form to return to dashboard...");
 
     const closeBtn = getCloseButton(document);
     if (closeBtn) {
         triggerNativeClick(closeBtn);
+        // Safety navigation fallback after 2.5s
+        setTimeout(() => {
+            if (window.location.href.toLowerCase().includes('viewstudent')) {
+                if (window.opener) {
+                    window.close();
+                } else {
+                    window.history.back();
+                }
+            }
+        }, 2500);
     } else {
         if (window.opener) {
             window.close();
@@ -519,8 +581,6 @@ async function handleFormPage() {
 // DASHBOARD HANDLER (InstituteDashboard.aspx)
 // ==========================================
 async function handleDashboardPage() {
-    dismissAllPopups();
-
     // 1. Check if an inline modal student form is currently open
     const modalForm = getVisibleModalForm();
     if (modalForm) {
@@ -539,7 +599,6 @@ async function handleDashboardPage() {
         await sleep(1000);
         dismissAllPopups();
 
-        // Increment row index after completing form
         state.currentRowIndex++;
         state.waitingForReturn = false;
         saveState();
@@ -547,13 +606,17 @@ async function handleDashboardPage() {
         return;
     }
 
-    // 2. If we just returned from ViewStudentInstitute.aspx, increment row pointer now!
+    // 2. If returning from separate page ViewStudentInstitute.aspx, advance row pointer now!
     if (state.waitingForReturn) {
         console.log(`[Dashboard] Returned from form! Advancing row pointer from ${state.currentRowIndex} to ${state.currentRowIndex + 1}`);
         state.currentRowIndex++;
         state.waitingForReturn = false;
         saveState();
-        await sleep(1000);
+
+        // Dismiss both sequential popups that appear after returning from form
+        await sleep(600);
+        dismissAllPopups();
+        await sleep(600);
         dismissAllPopups();
     }
 
@@ -571,8 +634,8 @@ async function handleDashboardPage() {
     const statusSelect = getStatusSelect();
     const searchBtn = getSearchButton();
 
-    if (!yearSelect) {
-        setHudStatus("Looking for Academic Session dropdown...");
+    if (!yearSelect || !searchBtn) {
+        setHudStatus("Looking for Academic Session controls...");
         setTimeout(runScraperLoop, 2000);
         return;
     }
@@ -597,6 +660,7 @@ async function handleDashboardPage() {
             state.currentSessionIndex++;
             state.currentRowIndex = 0;
             state.currentPage = 1;
+            state.lastSearchedSession = null;
             state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
@@ -614,33 +678,61 @@ async function handleDashboardPage() {
         }
 
         await sleep(800);
-        if (searchBtn) {
-            setHudStatus(`Clicking Search for ${targetYear}...`);
-            triggerNativeClick(searchBtn);
-        }
+        setHudStatus(`Clicking Search for ${targetYear}...`);
+        state.lastSearchedSession = targetYear;
+        saveState();
+        triggerNativeClick(searchBtn);
         return;
     }
 
+    // Table locate
     const table = getStudentTable();
     if (!table) {
-        setHudStatus(`No applications found for ${targetYear}. Moving to next year.`);
-        await sleep(1500);
-        state.currentSessionIndex++;
-        state.currentRowIndex = 0;
-        state.currentPage = 1;
-        state.waitingForReturn = false;
+        if (state.lastSearchedSession === targetYear) {
+            // Already clicked search for this session and table is still not present: no records for this year!
+            setHudStatus(`No applications found for ${targetYear}. Moving to next session.`);
+            await sleep(1500);
+            state.currentSessionIndex++;
+            state.currentRowIndex = 0;
+            state.currentPage = 1;
+            state.lastSearchedSession = null;
+            state.waitingForReturn = false;
+            saveState();
+            setTimeout(runScraperLoop, 1000);
+            return;
+        }
+
+        // Table is not loaded yet: click Search to load records!
+        state.lastSearchedSession = targetYear;
         saveState();
+        setHudStatus(`Clicking Search to load records for ${targetYear}...`);
+        triggerNativeClick(searchBtn);
+        await sleep(2500);
         setTimeout(runScraperLoop, 1000);
         return;
     }
 
+    // Synchronize page if table is on a different page than state.currentPage
+    const curTablePage = getCurrentTablePage();
+    if (curTablePage !== state.currentPage) {
+        const targetPageBtn = getPageLink(document, state.currentPage);
+        if (targetPageBtn) {
+            setHudStatus(`Navigating to table page ${state.currentPage}...`);
+            triggerNativeClick(targetPageBtn);
+            await sleep(2000);
+            return;
+        }
+    }
+
+    // Check table rows
     const rows = Array.from(table.querySelectorAll('tbody tr, tr')).filter(r => r.querySelectorAll('td').length >= 8);
     if (rows.length === 0) {
-        setHudStatus(`No records in table for ${targetYear}. Moving to next session.`);
+        setHudStatus(`No applications found for ${targetYear}. Moving to next session.`);
         await sleep(1500);
         state.currentSessionIndex++;
         state.currentRowIndex = 0;
         state.currentPage = 1;
+        state.lastSearchedSession = null;
         state.waitingForReturn = false;
         saveState();
         setTimeout(runScraperLoop, 1000);
@@ -670,11 +762,18 @@ async function handleDashboardPage() {
             state.currentSessionIndex++;
             state.currentPage = 1;
             state.currentRowIndex = 0;
+            state.lastSearchedSession = null;
             state.waitingForReturn = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
         }
+    }
+
+    // Wait for any dialogs to settle before clicking eye
+    if (hasActivePopup()) {
+        dismissAllPopups();
+        await sleep(500);
     }
 
     // Target row to open
@@ -689,27 +788,27 @@ async function handleDashboardPage() {
         return;
     }
 
-    // Mark that we are waiting for the form to open & return
     state.waitingForReturn = true;
     state.lastActionTime = Date.now();
     saveState();
 
-    setHudStatus(`Opening form for record #${state.currentRowIndex + 1}: ${targetRow.querySelectorAll('td')[3]?.innerText || ''}...`);
+    const studentCol = targetRow.querySelectorAll('td')[3];
+    const studentName = studentCol ? studentCol.innerText.trim() : '';
+    setHudStatus(`Opening form for record #${state.currentRowIndex + 1}: ${studentName}...`);
     await sleep(600);
 
-    // Trigger native click on the Eye button
     triggerNativeClick(eyeBtn);
 
-    // Safety fallback: if nothing happens after 8 seconds (page didn't navigate and no modal opened), advance to next row
+    // Timeout safety fallback: if nothing happens after 25 seconds, advance
     setTimeout(() => {
-        if (state.waitingForReturn && Date.now() - state.lastActionTime >= 7500) {
-            console.warn("[Timeout Fallback] Form did not open after 8 seconds. Advancing to next record.");
+        if (state.waitingForReturn && Date.now() - state.lastActionTime >= 24000) {
+            console.warn("[Timeout Fallback] Form did not open after 24 seconds. Advancing to next record.");
             state.waitingForReturn = false;
             state.currentRowIndex++;
             saveState();
             runScraperLoop();
         }
-    }, 8000);
+    }, 25000);
 }
 
 function preExtractTableRows(rows, academicYear) {
@@ -718,7 +817,8 @@ function preExtractTableRows(rows, academicYear) {
         if (cells.length >= 8) {
             const studentName = cells[3] || '';
             const mobile = (cells[4] || '').replace(/[^0-9]/g, '');
-            const appId = cells[5] || '';
+            const rawAppId = cells[5] || '';
+            const appId = rawAppId.split('\n')[0].replace(/Current Status.*$/i, '').trim();
             const status = cells[8] || 'PENDING';
             const attendance = parseInt(cells[9] || '1', 10);
             const pendingDays = parseInt(cells[10] || '0', 10);
@@ -783,7 +883,7 @@ function exportScrapedData() {
         `"${s.fee_amount || s.fee_receipt_amount || '70000.00'}"`,
         `"${(s.objection_details || '').replace(/"/g, '""')}"`,
         `"${s.submit_date || ''}"`,
-        `"${s.institute || 'A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT'}"`
+        `"${s.institute || 'A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)'}"`
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map(r => r.join(','))].join('\n');
