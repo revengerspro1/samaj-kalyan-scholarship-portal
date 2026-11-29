@@ -1,14 +1,14 @@
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT
+ * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v2.0
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
-console.log("%c[Samaj Kalyan Extension] Loaded on Rajasthan SJE Scholarship Portal!", "color: #4f46e5; font-size: 15px; font-weight: bold;");
+console.log("%c[Samaj Kalyan Extension v2.0] Active on Rajasthan SJE Scholarship Portal!", "color: #4f46e5; font-size: 15px; font-weight: bold;");
 
-// Safe dialog overrides
+// Safe dialog overrides so native alerts never pause automation
 try {
     window.alert = function (msg) {
         console.log("[Auto-Dismissed Native Alert]:", msg);
@@ -39,6 +39,8 @@ if (!state) {
         currentSessionIndex: 0,
         currentPage: 1,
         currentRowIndex: 0,
+        pageSizeAdjusted: false,
+        waitingForForm: false,
         totalProcessed: 0,
         startTime: Date.now()
     };
@@ -88,7 +90,7 @@ function addStudentData(record) {
     updateHudStats();
 }
 
-// Continuous Popup Auto-Dismissal Watcher (clicks OK every 200ms)
+// Continuous Popup Auto-Dismissal Watcher (clicks OK on IMPORTANT INFORMATION every 200ms)
 setInterval(() => {
     dismissAllPopups();
 }, 200);
@@ -100,7 +102,7 @@ function dismissAllPopups() {
             const txt = (btn.innerText || btn.value || '').trim();
             if (/^(OK|ठीक है|I AGREE|AGREE|CLOSE|बंद करें|PROCEED)$/i.test(txt)) {
                 if (isVisible(btn)) {
-                    console.log(`[Extension Auto-Dismiss] Clicked '${txt}' on modal popup.`);
+                    console.log(`[Auto-Dismiss] Clicked '${txt}' on modal popup.`);
                     btn.click();
                     return true;
                 }
@@ -130,6 +132,47 @@ function isVisible(el) {
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// ==========================================
+// SAFE SCRIPT & CLICK INJECTOR (MAIN WORLD EXECUTION)
+// ==========================================
+function safeClick(element) {
+    if (!element) return;
+
+    // 1. If it has href="javascript:..." execute via script tag in main world
+    const href = element.getAttribute('href') || '';
+    if (href.toLowerCase().startsWith('javascript:')) {
+        const code = href.substring(11);
+        try {
+            const sc = document.createElement('script');
+            sc.textContent = code;
+            (document.head || document.documentElement).appendChild(sc);
+            sc.remove();
+            return;
+        } catch (e) {}
+    }
+
+    // 2. If it has onclick="..." execute via script tag
+    const onclick = element.getAttribute('onclick') || '';
+    if (onclick) {
+        try {
+            const sc = document.createElement('script');
+            sc.textContent = onclick;
+            (document.head || document.documentElement).appendChild(sc);
+            sc.remove();
+        } catch (e) {}
+    }
+
+    // 3. Direct click and MouseEvent dispatch
+    try {
+        element.click();
+    } catch (e) {}
+
+    try {
+        const evt = new MouseEvent('click', { bubbles: true, cancelable: true, view: window });
+        element.dispatchEvent(evt);
+    } catch (e) {}
 }
 
 // Smart element finders
@@ -186,17 +229,19 @@ function getStudentTable() {
 }
 
 function getEyeButton(row) {
-    const eyeIcon = row.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
-    if (eyeIcon) {
-        return eyeIcon.closest('a') || eyeIcon;
-    }
-    const lnk = row.querySelector('a[id*="View"], a[id*="lnkView"], a[title*="View"], a[title*="देखें"]');
-    if (lnk) return lnk;
     const cells = row.querySelectorAll('td');
     if (cells.length > 0) {
-        const lastCell = cells[cells.length - 1];
-        const links = lastCell.querySelectorAll('a');
-        if (links.length > 0) return links[0];
+        const actionCell = cells[cells.length - 1];
+        // Look for eye icon
+        const eyeIcon = actionCell.querySelector('.fa-eye, i[class*="eye"], img[src*="view"], img[src*="eye"]');
+        if (eyeIcon) {
+            return eyeIcon.closest('a') || eyeIcon;
+        }
+        // Fallback: first link in action cell is always View/Eye
+        const links = actionCell.querySelectorAll('a, button, input[type="image"]');
+        if (links.length > 0) {
+            return links[0];
+        }
     }
     return null;
 }
@@ -209,20 +254,26 @@ function getCloseButton(doc) {
     return allBtns.find(b => /close|बंद|back|वापस/i.test(b.innerText || b.value || ''));
 }
 
-function getAuditTable(doc) {
-    const root = doc || document;
-    const direct = root.querySelector('table[id*="Audit"], table[id*="gvAudit"], table[id*="gvStatus"]');
-    if (direct) return direct;
-    const tables = Array.from(root.querySelectorAll('table'));
-    return tables.find(t => /Status Change|Audit Trail|आक्षेप/i.test(t.innerText));
-}
-
 function getNextPageLink(doc) {
     const root = doc || document;
     const pageLinks = Array.from(root.querySelectorAll('table[id*="Grid"] tr:last-child a, .pagination a, tr.pager a, table tr:last-child td a'));
     for (const a of pageLinks) {
         if (a.innerText.trim() === String(state.currentPage + 1)) {
             return a;
+        }
+    }
+    return null;
+}
+
+// Check if an inline modal or iframe containing student form is visible on the current page
+function getVisibleModalForm() {
+    const modals = Array.from(document.querySelectorAll('.modal, div[id*="Modal"], div[id*="pnlView"], div[id*="divView"], div[id*="popup"]'));
+    for (const m of modals) {
+        if (isVisible(m)) {
+            const txt = m.innerText || '';
+            if (txt.includes('Father Name') || txt.includes('पिता का नाम') || txt.includes('Jan aadhar') || txt.includes('Bank Name')) {
+                return m;
+            }
         }
     }
     return null;
@@ -260,7 +311,7 @@ function createOrUpdateHud() {
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3730a3; padding-bottom: 8px; margin-bottom: 10px;">
             <div style="font-weight: 800; font-size: 13px; color: #a5b4fc; display: flex; align-items: center; gap: 6px;">
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'}; box-shadow: 0 0 8px ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper
+                Samaj Kalyan Auto-Scraper v2.0
             </div>
             <div style="font-size: 10px; background: #312e81; padding: 2px 8px; border-radius: 6px; color: #c7d2fe; font-weight: bold;">Extension Active</div>
         </div>
@@ -335,9 +386,12 @@ function updateHudStats() {
     if (el) el.innerText = `${getScrapedData().length} Forms`;
 }
 
-// Student Form Extractor (ViewStudentInstitute.aspx)
-function extractCurrentFormFields(doc) {
-    const text = doc.body.innerText || '';
+// ==========================================
+// STUDENT FORM EXTRACTOR (FULL DATA PARSING)
+// ==========================================
+function extractCurrentFormFields(container) {
+    const root = container || document;
+    const text = (root.body ? root.body.innerText : root.innerText) || '';
 
     const getVal = (regex) => {
         const m = text.match(regex);
@@ -370,9 +424,11 @@ function extractCurrentFormFields(doc) {
     const current_status = getVal(/Current Status \(Date\/ Time\)\/[^\n]*\n([^\n\(]+)/i) ||
                            getVal(/Current Status\/[^\n]*\n([^\n]+)/i);
 
+    // Audit Trail Extraction (table containing status change and official objection remarks)
     let auditTrail = [];
     let latestObjection = '';
-    const auditTable = getAuditTable(doc);
+    const tables = Array.from(root.querySelectorAll('table'));
+    const auditTable = tables.find(t => /Status Change|Audit Trail|आक्षेप/i.test(t.innerText));
     if (auditTable) {
         const rows = Array.from(auditTable.querySelectorAll('tr')).slice(1);
         for (const r of rows) {
@@ -446,7 +502,7 @@ async function handleFormPage() {
 
     const closeBtn = getCloseButton(document);
     if (closeBtn) {
-        closeBtn.click();
+        safeClick(closeBtn);
     } else {
         if (window.opener) {
             window.close();
@@ -456,9 +512,32 @@ async function handleFormPage() {
     }
 }
 
-// Dashboard Handler (InstituteDashboard.aspx)
+// ==========================================
+// DASHBOARD HANDLER (InstituteDashboard.aspx)
+// ==========================================
 async function handleDashboardPage() {
     dismissAllPopups();
+
+    // Check if an inline modal student form is open right now
+    const modalForm = getVisibleModalForm();
+    if (modalForm) {
+        setHudStatus("Extracting form from open modal...");
+        await sleep(800);
+        try {
+            const formData = extractCurrentFormFields(modalForm);
+            if (formData && (formData.student_name || formData.application_id)) {
+                addStudentData(formData);
+                setHudStatus(`Extracted: ${formData.student_name}`);
+            }
+        } catch (e) {}
+
+        const closeBtn = getCloseButton(modalForm);
+        if (closeBtn) safeClick(closeBtn);
+        await sleep(1000);
+        dismissAllPopups();
+        setTimeout(runScraperLoop, 1000);
+        return;
+    }
 
     if (state.currentSessionIndex >= TARGET_SESSIONS.length) {
         setHudStatus("🎉 All sessions (2022-2027) completed successfully!");
@@ -497,6 +576,7 @@ async function handleDashboardPage() {
             console.warn(`Year ${targetYear} not found in dropdown. Moving to next session.`);
             state.currentSessionIndex++;
             state.currentRowIndex = 0;
+            state.currentPage = 1;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
@@ -515,9 +595,38 @@ async function handleDashboardPage() {
         await sleep(800);
         if (searchBtn) {
             setHudStatus(`Clicking Search for ${targetYear}...`);
-            searchBtn.click();
+            safeClick(searchBtn);
         }
         return;
+    }
+
+    // Try setting page size to 50 or 100 once per session
+    if (!state.pageSizeAdjusted) {
+        const selects = Array.from(document.querySelectorAll('select'));
+        for (const s of selects) {
+            const opts = Array.from(s.options).map(o => o.value || o.text);
+            if (opts.includes('10') && (opts.includes('50') || opts.includes('100'))) {
+                for (let i = 0; i < s.options.length; i++) {
+                    if (s.options[i].value === '50' || s.options[i].value === '100') {
+                        s.selectedIndex = i;
+                        s.dispatchEvent(new Event('change', { bubbles: true }));
+                        const onchange = s.getAttribute('onchange');
+                        if (onchange) {
+                            const sc = document.createElement('script');
+                            sc.textContent = onchange;
+                            (document.head || document.documentElement).appendChild(sc);
+                            sc.remove();
+                        }
+                        state.pageSizeAdjusted = true;
+                        saveState();
+                        await sleep(1500);
+                        return;
+                    }
+                }
+            }
+        }
+        state.pageSizeAdjusted = true;
+        saveState();
     }
 
     const table = getStudentTable();
@@ -526,6 +635,8 @@ async function handleDashboardPage() {
         await sleep(1500);
         state.currentSessionIndex++;
         state.currentRowIndex = 0;
+        state.currentPage = 1;
+        state.pageSizeAdjusted = false;
         saveState();
         setTimeout(runScraperLoop, 1000);
         return;
@@ -537,15 +648,19 @@ async function handleDashboardPage() {
         await sleep(1500);
         state.currentSessionIndex++;
         state.currentRowIndex = 0;
+        state.currentPage = 1;
+        state.pageSizeAdjusted = false;
         saveState();
         setTimeout(runScraperLoop, 1000);
         return;
     }
 
+    // Pre-extract visible rows into memory
     preExtractTableRows(rows, targetYear);
 
-    setHudStatus(`Found ${rows.length} records for ${targetYear}. Processing record #${state.currentRowIndex + 1}...`);
+    setHudStatus(`Session ${targetYear}: Record #${state.currentRowIndex + 1} of ${rows.length}...`);
 
+    // Check if we reached the end of current page's rows
     if (state.currentRowIndex >= rows.length) {
         const nextPageBtn = getNextPageLink(document);
         if (nextPageBtn) {
@@ -553,14 +668,16 @@ async function handleDashboardPage() {
             state.currentPage++;
             state.currentRowIndex = 0;
             saveState();
-            nextPageBtn.click();
+            safeClick(nextPageBtn);
             return;
         } else {
-            setHudStatus(`Completed all records for ${targetYear}! Advancing to next session...`);
+            // Done with all pages for this Academic Session!
+            setHudStatus(`Completed session ${targetYear}! Advancing to next session...`);
             await sleep(1500);
             state.currentSessionIndex++;
             state.currentPage = 1;
             state.currentRowIndex = 0;
+            state.pageSizeAdjusted = false;
             saveState();
             setTimeout(runScraperLoop, 1000);
             return;
@@ -584,11 +701,11 @@ async function handleDashboardPage() {
     setHudStatus(`Opening form for record #${state.currentRowIndex} of ${rows.length}...`);
     await sleep(600);
 
-    if (eyeBtn.tagName === 'I') {
-        (eyeBtn.parentElement || eyeBtn).click();
-    } else {
-        eyeBtn.click();
-    }
+    // Safely trigger eye click in main world context
+    safeClick(eyeBtn);
+
+    // Wait and check if modal opened or page navigated
+    setTimeout(runScraperLoop, 2000);
 }
 
 function preExtractTableRows(rows, academicYear) {
@@ -668,7 +785,7 @@ function exportScrapedData() {
     const csvContent = '\uFEFF' + [headers.join(','), ...csvRows.map(r => r.join(','))].join('\n');
     downloadBlob(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }), `Samaj_Kalyan_Master_Data_${dateStamp}.csv`);
 
-    alert(`🎉 Success! Exported ${data.length} student records (2022-2027)!\nFiles have been downloaded to your Downloads folder.`);
+    alert(`🎉 Success! Exported ${data.length} student records (2022-2027)!\nFiles have been saved to your Downloads folder.`);
 }
 
 function downloadBlob(blob, filename) {
@@ -717,7 +834,7 @@ async function runScraperLoop() {
         }
 
         const url = window.location.href.toLowerCase();
-        const isFormPage = url.includes('viewstudentinstitute');
+        const isFormPage = url.includes('viewstudent') || url.includes('viewapplication') || url.includes('studentdetail');
         if (isFormPage) {
             await handleFormPage();
             return;
