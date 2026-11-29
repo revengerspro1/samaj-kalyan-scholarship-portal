@@ -18,19 +18,13 @@ try {
 // Storage keys
 const STORAGE_KEY_STATE = 'samaj_kalyan_scraper_state_v4';
 const STORAGE_KEY_DATA = 'samaj_kalyan_scraped_data_v4';
+const SESSION_ACTIVE_FLAG = 'samaj_kalyan_session_active_v4';
 
 // Academic sessions to extract: 2022-23 through 2026-27
 const TARGET_SESSIONS = ['2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
 
-let state = null;
-try {
-    state = JSON.parse(localStorage.getItem(STORAGE_KEY_STATE) || sessionStorage.getItem(STORAGE_KEY_STATE) || 'null');
-} catch (e) {
-    state = null;
-}
-
-if (!state) {
-    state = {
+function createFreshState() {
+    return {
         isRunning: true,
         isPaused: false,
         currentSessionIndex: 0,
@@ -38,21 +32,48 @@ if (!state) {
         currentRowIndex: 0,
         waitingForReturn: false,
         lastSearchedSession: null,
+        searchRetries: 0,
+        pageSyncRetries: 0,
+        skippedIds: [],
+        attemptCounts: {},
         lastActionTime: Date.now()
     };
+}
+
+// Start from scratch whenever a new tab/session starts or arriving from AadharAuth / SSO login
+const refUrl = (document.referrer || '').toLowerCase();
+const isFreshSession = !sessionStorage.getItem(SESSION_ACTIVE_FLAG) || refUrl.includes('aadharauth') || refUrl.includes('sso.rajasthan');
+if (isFreshSession) {
+    console.log("[Samaj Kalyan Extension] New session detected — starting fresh from 2022-23!");
+    sessionStorage.setItem(SESSION_ACTIVE_FLAG, '1');
+    sessionStorage.removeItem(STORAGE_KEY_STATE);
+    sessionStorage.removeItem(STORAGE_KEY_DATA);
+    localStorage.removeItem(STORAGE_KEY_STATE);
+    localStorage.removeItem(STORAGE_KEY_DATA);
+}
+
+let state = null;
+try {
+    state = JSON.parse(sessionStorage.getItem(STORAGE_KEY_STATE) || 'null');
+} catch (e) {
+    state = null;
+}
+
+if (!state) {
+    state = createFreshState();
     saveState();
 }
 
 function saveState() {
     try {
-        localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
         sessionStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
+        localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
     } catch (e) {}
 }
 
 function getScrapedData() {
     try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY_DATA) || '[]');
+        return JSON.parse(sessionStorage.getItem(STORAGE_KEY_DATA) || localStorage.getItem(STORAGE_KEY_DATA) || '[]');
     } catch (e) {
         return [];
     }
@@ -60,6 +81,7 @@ function getScrapedData() {
 
 function saveScrapedData(data) {
     try {
+        sessionStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data));
         localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data));
         updateHudStats();
     } catch (e) {}
@@ -99,8 +121,11 @@ function addStudentData(record) {
 }
 
 function isRowExtracted(appId, studentName) {
-    const data = getScrapedData();
     const cleanId = (appId || '').split('\n')[0].replace(/Current Status.*$/i, '').trim().split(' ')[0];
+    if (cleanId && Array.isArray(state.skippedIds) && state.skippedIds.includes(cleanId)) {
+        return true;
+    }
+    const data = getScrapedData();
     return data.some(d => d.form_extracted === true && (
         (cleanId && d.application_id && d.application_id.split(' ')[0] === cleanId) ||
         (studentName && d.student_name && d.student_name.toUpperCase() === studentName.toUpperCase())
@@ -437,9 +462,12 @@ function createOrUpdateHud() {
     const btnReset = document.getElementById('hudResetData');
     if (btnReset) {
         btnReset.onclick = () => {
-            if (confirm("Reset scraper state to start fresh from 2022-23?\n(Extracted forms in memory will be kept)")) {
-                localStorage.removeItem(STORAGE_KEY_STATE);
+            if (confirm("Start completely fresh from 2022-23 (Page 1, 0 Forms)?")) {
+                sessionStorage.removeItem(SESSION_ACTIVE_FLAG);
                 sessionStorage.removeItem(STORAGE_KEY_STATE);
+                sessionStorage.removeItem(STORAGE_KEY_DATA);
+                localStorage.removeItem(STORAGE_KEY_STATE);
+                localStorage.removeItem(STORAGE_KEY_DATA);
                 location.reload();
             }
         };
@@ -783,13 +811,23 @@ async function handleDashboardPage() {
     // Synchronize page if table is on a different page than state.currentPage
     const curTablePage = getCurrentTablePage();
     if (curTablePage !== state.currentPage) {
+        const pageRetries = state.pageSyncRetries || 0;
         const targetPageBtn = getPageLink(document, state.currentPage);
-        if (targetPageBtn) {
+        if (targetPageBtn && pageRetries < 2) {
+            state.pageSyncRetries = pageRetries + 1;
+            saveState();
             setHudStatus(`Navigating to table page ${state.currentPage}...`);
             triggerNativeClick(targetPageBtn);
             setTimeout(runScraperLoop, 6000);
             return;
+        } else {
+            // Accept actual table page if sync couldn't switch
+            state.currentPage = curTablePage;
+            state.pageSyncRetries = 0;
+            saveState();
         }
+    } else {
+        state.pageSyncRetries = 0;
     }
 
     // Check table rows
@@ -879,23 +917,40 @@ async function handleDashboardPage() {
 
     // Target row to open
     const targetRow = rows[state.currentRowIndex];
+    const rowCells = targetRow.querySelectorAll('td');
+    const studentName = rowCells[3] ? rowCells[3].innerText.trim() : '';
+    const rowAppId = (rowCells[5] ? rowCells[5].innerText.trim() : '').split('\n')[0].replace(/Current Status.*$/i, '').trim().split(' ')[0];
+
+    state.attemptCounts = state.attemptCounts || {};
+    state.skippedIds = state.skippedIds || [];
+    const attempts = rowAppId ? (state.attemptCounts[rowAppId] || 0) : 0;
+    if (rowAppId && attempts >= 2) {
+        console.warn(`Skipping ${rowAppId} (${studentName}) after ${attempts} failed open attempts.`);
+        state.skippedIds.push(rowAppId);
+        state.currentRowIndex++;
+        state.waitingForReturn = false;
+        saveState();
+        setTimeout(runScraperLoop, 500);
+        return;
+    }
+
     const eyeBtn = getEyeButton(targetRow);
 
     if (!eyeBtn) {
         console.warn(`Eye button not found on row ${state.currentRowIndex}. Advancing pointer.`);
+        if (rowAppId) state.skippedIds.push(rowAppId);
         state.currentRowIndex++;
         saveState();
         setTimeout(runScraperLoop, 500);
         return;
     }
 
+    if (rowAppId) state.attemptCounts[rowAppId] = attempts + 1;
     state.waitingForReturn = true;
     state.lastActionTime = Date.now();
     saveState();
 
-    const studentCol = targetRow.querySelectorAll('td')[3];
-    const studentName = studentCol ? studentCol.innerText.trim() : '';
-    setHudStatus(`Opening form for record #${state.currentRowIndex + 1}: ${studentName}...`);
+    setHudStatus(`Page ${state.currentPage} — Opening #${state.currentRowIndex + 1}: ${studentName}...`);
     await sleep(600);
 
     triggerNativeClick(eyeBtn);
@@ -905,6 +960,9 @@ async function handleDashboardPage() {
         if (state.waitingForReturn && Date.now() - state.lastActionTime >= 24000) {
             console.warn("[Timeout Fallback] Form did not open after 24 seconds. Advancing to next record.");
             state.waitingForReturn = false;
+            if (rowAppId && (state.attemptCounts[rowAppId] || 0) >= 2 && !state.skippedIds.includes(rowAppId)) {
+                state.skippedIds.push(rowAppId);
+            }
             state.currentRowIndex++;
             saveState();
             runScraperLoop();
@@ -1009,7 +1067,7 @@ async function runScraperLoop() {
     loopRunning = true;
     try {
         try {
-            const freshState = JSON.parse(localStorage.getItem(STORAGE_KEY_STATE) || 'null');
+            const freshState = JSON.parse(sessionStorage.getItem(STORAGE_KEY_STATE) || localStorage.getItem(STORAGE_KEY_STATE) || 'null');
             if (freshState) state = freshState;
         } catch (e) {}
 
