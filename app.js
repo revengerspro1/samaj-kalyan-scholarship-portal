@@ -935,10 +935,15 @@ function exportToCSV() {
     document.body.removeChild(link);
 }
 
-// Excel Upload Handler (.xlsx, .xls, .csv)
+// Excel Upload Handler (.xlsx, .xls, .csv, .json)
 function handleExcelUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
+
+    if (file.name.toLowerCase().endsWith('.json')) {
+        handleScrapedJsonUpload(e);
+        return;
+    }
 
     const reader = new FileReader();
     reader.onload = function(event) {
@@ -1038,6 +1043,160 @@ function resetToDefaultData() {
             Swal.fire({ icon: 'success', title: 'Restored', text: 'All 41 records restored successfully!', timer: 1500, showConfirmButton: false });
         }
     });
+}
+
+// =========================================================================
+// SSO LIVE AUTO-SCRAPER MODAL & INTEGRATION HANDLERS
+// =========================================================================
+function openSsoModal() {
+    const modal = document.getElementById('ssoScraperModal');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function closeSsoModal() {
+    const modal = document.getElementById('ssoScraperModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+// Copy Auto-Scraper Script to Clipboard
+async function copyScraperScript() {
+    try {
+        let scriptText = '';
+        try {
+            const resp = await fetch('sso_scholarship_scraper.js');
+            if (resp.ok) {
+                scriptText = await resp.text();
+            }
+        } catch (e) {
+            console.warn('Fetch local scraper failed, using embedded fallback', e);
+        }
+
+        if (!scriptText) {
+            scriptText = `// Visit GitHub repo to download sso_scholarship_scraper.js\nwindow.open('https://github.com/revengerspro1/samaj-kalyan-scholarship-portal/blob/main/sso_scholarship_scraper.js', '_blank');`;
+        }
+
+        await navigator.clipboard.writeText(scriptText);
+        Swal.fire({
+            icon: 'success',
+            title: 'Auto-Scraper Copied! 📋',
+            html: `
+                <div class="text-left text-xs space-y-2 mt-2">
+                    <p><strong>Next Steps on SSO Portal:</strong></p>
+                    <ol class="list-decimal pl-4 space-y-1 text-slate-700">
+                        <li>Log in to <strong>sso.rajasthan.gov.in</strong> and complete biometric fingerprint scan.</li>
+                        <li>On <strong>InstituteDashboard.aspx</strong>, press <kbd class="px-1.5 py-0.5 bg-slate-100 border rounded font-mono font-bold">F12</kbd> to open Developer Tools.</li>
+                        <li>Click the <strong>Console</strong> tab.</li>
+                        <li>Press <kbd class="px-1.5 py-0.5 bg-slate-100 border rounded font-mono font-bold">Ctrl + V</kbd> and hit <kbd class="px-1.5 py-0.5 bg-slate-100 border rounded font-mono font-bold">Enter</kbd>.</li>
+                    </ol>
+                    <p class="text-indigo-600 font-semibold pt-1">The scraper will auto-dismiss popups, extract all forms for 2022–2027, and download your master Excel & JSON file!</p>
+                </div>
+            `,
+            confirmButtonText: 'Got It!',
+            confirmButtonColor: '#4f46e5'
+        });
+    } catch (err) {
+        console.error('Clipboard copy failed:', err);
+        Swal.fire({
+            icon: 'info',
+            title: 'Download Scraper Script',
+            text: 'Could not write directly to clipboard. Please download the sso_scholarship_scraper.js file and copy its contents.',
+            confirmButtonColor: '#4f46e5'
+        });
+    }
+}
+
+// Handle Scraped JSON File Upload
+function handleScrapedJsonUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(event) {
+        try {
+            const rawJson = JSON.parse(event.target.result);
+            if (!Array.isArray(rawJson) || rawJson.length === 0) {
+                Swal.fire({ icon: 'error', title: 'Invalid JSON', text: 'Uploaded file must be a JSON array containing student records.' });
+                return;
+            }
+
+            // Standardize and normalize imported scraped records
+            const normalized = rawJson.map((item, idx) => {
+                let pendingDays = item.pending_days !== undefined ? Number(item.pending_days) : 0;
+                if (!pendingDays && item.current_status && item.current_status.includes('OBJECTION')) {
+                    pendingDays = 45; // default flag if not specified
+                }
+
+                return {
+                    id: item.id || Date.now() + idx,
+                    sr_no: idx + 1,
+                    academic_year: item.academic_year || '2025-26',
+                    submit_date: item.submit_date || item.admission_date || new Date().toLocaleDateString('en-IN'),
+                    student_name: (item.student_name || 'Unknown Student').toUpperCase().trim(),
+                    father_name: (item.father_name || '').toUpperCase().trim(),
+                    mother_name: (item.mother_name || '').toUpperCase().trim(),
+                    dob: item.dob || '',
+                    mobile_number: String(item.mobile_number || '').replace(/[^0-9]/g, ''),
+                    email: item.email || '',
+                    application_id: item.application_id || `APP-${Date.now()}-${idx}`,
+                    year_of_study: item.year_of_study || (item.application_id && item.application_id.includes('YEAR 2') ? 'YEAR 2' : (item.application_id && item.application_id.includes('YEAR 3') ? 'YEAR 3' : 'YEAR 1')),
+                    course: 'BHM',
+                    caste_category: item.caste_category || 'SC',
+                    scheme_name: item.scheme_name || 'SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE',
+                    current_status: (item.current_status || 'PENDING WITH VERIFIER').trim(),
+                    attendance_count: item.attendance_count !== undefined ? Number(item.attendance_count) : 1,
+                    pending_days: pendingDays,
+                    objection_details: item.objection_details || 'Verified on Rajasthan SSO Portal',
+                    bank_name: item.bank_name || '',
+                    bank_acc: item.bank_acc || '',
+                    ifsc: item.ifsc || '',
+                    jan_aadhar: item.jan_aadhar || '',
+                    aadhaar: item.aadhaar || '',
+                    district: item.district || 'SIKAR',
+                    tehsil: item.tehsil || 'LAXMANGARH',
+                    fee_receipt_amount: item.fee_amount || item.fee_receipt_amount || '70000.00',
+                    institute: item.institute || 'A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)',
+                    audit_trail: item.audit_trail || []
+                };
+            });
+
+            Swal.fire({
+                title: `Import ${normalized.length} Scraped Records?`,
+                text: `Found ${normalized.length} student records from Rajasthan SSO Portal. Merge with existing data, or replace everything?`,
+                icon: 'question',
+                showCancelButton: true,
+                showDenyButton: true,
+                confirmButtonText: 'Merge & Update',
+                denyButtonText: 'Replace All Data',
+                cancelButtonText: 'Cancel',
+                confirmButtonColor: '#4f46e5',
+                denyButtonColor: '#e11d48'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    // Merge by application_id
+                    const appMap = new Map();
+                    studentsData.forEach(s => appMap.set(s.application_id, s));
+                    normalized.forEach(s => appMap.set(s.application_id, s));
+                    studentsData = Array.from(appMap.values());
+                    saveStudentsData();
+                    renderStudentsTable();
+                    closeSsoModal();
+                    Swal.fire({ icon: 'success', title: 'Data Merged!', text: `Total database now has ${studentsData.length} students!`, timer: 2000, showConfirmButton: false });
+                } else if (result.isDenied) {
+                    studentsData = normalized;
+                    saveStudentsData();
+                    renderStudentsTable();
+                    closeSsoModal();
+                    Swal.fire({ icon: 'success', title: 'Database Replaced!', text: `Loaded ${studentsData.length} records!`, timer: 2000, showConfirmButton: false });
+                }
+            });
+
+        } catch (err) {
+            console.error('Failed to parse JSON:', err);
+            Swal.fire({ icon: 'error', title: 'Invalid JSON File', text: 'Could not read the JSON data. Ensure it was downloaded from the SSO Scraper.' });
+        }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
 }
 
 // Utility: HTML Escaper

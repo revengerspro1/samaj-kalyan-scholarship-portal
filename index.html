@@ -323,6 +323,11 @@
 
                     <!-- Action Buttons -->
                     <div class="flex flex-wrap items-center gap-2">
+                        <!-- Live SSO Scraper Button -->
+                        <button onclick="openSsoModal()" class="px-3 py-2 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-lg text-xs font-black transition flex items-center gap-1.5 shadow-sm animate-pulse" title="One-Click SSO Live Data Puller (2022-2027)">
+                            <i class="fa-solid fa-bolt"></i> Live SSO Auto-Scraper (2022–2027)
+                        </button>
+
                         <!-- Add Student Manually -->
                         <button onclick="openAddModal()" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs">
                             <i class="fa-solid fa-user-plus"></i> Add Student Manually
@@ -330,8 +335,8 @@
 
                         <!-- Upload Excel / CSV -->
                         <label class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs">
-                            <i class="fa-solid fa-file-excel"></i> Upload Excel / CSV
-                            <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv" class="hidden">
+                            <i class="fa-solid fa-file-excel"></i> Upload Excel / CSV / JSON
+                            <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv, .json" class="hidden">
                         </label>
 
                         <!-- Export to Excel -->
@@ -345,7 +350,7 @@
                         </button>
 
                         <!-- Reset Data (Admin) -->
-                        <button onclick="resetToDefaultData()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border border-rose-200" title="Restore original 41 screenshot records">
+                        <button onclick="resetToDefaultData()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border border-rose-200" title="Restore original screenshot records">
                             <i class="fa-solid fa-rotate-left"></i> Reset to Default
                         </button>
                     </div>
@@ -357,9 +362,12 @@
                     <div>
                         <label class="block font-semibold text-gray-500 mb-1">Academic Year</label>
                         <select id="filterAcademicYear" class="w-full py-1.5 px-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white">
-                            <option value="ALL">All Sessions (2024-25 & 2025-26)</option>
+                            <option value="ALL">All Sessions (2022 to 2027)</option>
+                            <option value="2026-27">2026-27 (Upcoming)</option>
                             <option value="2025-26">2025-26 (18 Students)</option>
                             <option value="2024-25">2024-25 (23 Students)</option>
+                            <option value="2023-24">2023-24</option>
+                            <option value="2022-23">2022-23 (34 Students)</option>
                         </select>
                     </div>
 
@@ -675,6 +683,94 @@
 
             <div id="noticeSlipContent">
                 <!-- Injected via openNoticeModal() -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SSO Live Auto-Scraper Modal (2022-2027) -->
+    <div id="ssoScraperModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-6 space-y-5 border border-indigo-200 my-8">
+            <div class="flex items-center justify-between border-b pb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 text-white flex items-center justify-center text-xl shadow-md">
+                        <i class="fa-solid fa-bolt"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-slate-900">SSO Portal Auto-Scraper (2022–2027)</h3>
+                        <p class="text-xs text-slate-500">Extracts all student forms, biometric attendance, and audit objections automatically</p>
+                    </div>
+                </div>
+                <button onclick="closeSsoModal()" class="text-gray-400 hover:text-gray-600 text-xl">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Steps Progress -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div class="bg-indigo-50 border border-indigo-200 p-3.5 rounded-xl space-y-1.5">
+                    <div class="font-extrabold text-indigo-900 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center">1</span>
+                        Login & Biometric Scan
+                    </div>
+                    <p class="text-indigo-950 text-[11px] leading-relaxed">
+                        Log in to <strong>sso.rajasthan.gov.in</strong> with your ID, click <strong>SCHOLARSHIP (SJE)</strong>, and place your finger on the biometric scanner.
+                    </p>
+                </div>
+                <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-xl space-y-1.5">
+                    <div class="font-extrabold text-amber-900 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] flex items-center justify-center">2</span>
+                        Open Dashboard & F12
+                    </div>
+                    <p class="text-amber-950 text-[11px] leading-relaxed">
+                        Once on <strong>InstituteDashboard.aspx</strong>, press <kbd class="px-1.5 py-0.5 bg-white border border-gray-300 rounded font-mono font-bold">F12</kbd> (Developer Tools) and click on the <strong>Console</strong> tab.
+                    </p>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl space-y-1.5">
+                    <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] flex items-center justify-center">3</span>
+                        Paste & Run
+                    </div>
+                    <p class="text-emerald-950 text-[11px] leading-relaxed">
+                        Paste the Auto-Scraper script into the Console and press <kbd class="px-1.5 py-0.5 bg-white border border-gray-300 rounded font-mono font-bold">Enter</kbd>. It handles all years, forms, and popups automatically!
+                    </p>
+                </div>
+            </div>
+
+            <!-- Features Box -->
+            <div class="bg-slate-900 text-white p-4 rounded-xl text-xs space-y-2">
+                <div class="font-bold text-amber-300 flex items-center gap-1.5">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> What the Auto-Scraper Does Automatically:
+                </div>
+                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-300 text-[11px]">
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Auto-cycles through sessions: <strong>2022-23 to 2026-27</strong></li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Selects Status = <strong>ALL</strong> and clicks <strong>Search</strong></li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Clicks the <strong>Eye (View)</strong> icon on each student</li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Extracts personal, bank, fee, and <strong>audit trail remarks</strong></li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Clicks <strong>Close</strong> & auto-dismisses <strong>"IMPORTANT INFORMATION"</strong> popup</li>
+                    <li><i class="fa-solid fa-check text-emerald-400 mr-1.5"></i> Auto-downloads <strong>.xlsx</strong> and <strong>.json</strong> when done</li>
+                </ul>
+            </div>
+
+            <!-- Actions Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="copyScraperScript()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-md transition">
+                        <i class="fa-solid fa-copy"></i> Copy Auto-Scraper Script (1-Click)
+                    </button>
+                    <a href="sso_scholarship_scraper.js" download="sso_scholarship_scraper.js" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center gap-1.5 border border-slate-300 transition">
+                        <i class="fa-solid fa-download"></i> Download .js File
+                    </a>
+                    <a href="samaj_kalyan_tampermonkey.user.js" download="samaj_kalyan_tampermonkey.user.js" class="px-4 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold rounded-xl text-xs flex items-center gap-1.5 border border-purple-200 transition" title="Install in Tampermonkey Extension">
+                        <i class="fa-solid fa-puzzle-piece"></i> Tampermonkey Script
+                    </a>
+                </div>
+
+                <div>
+                    <label class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Import Scraped JSON
+                        <input type="file" id="jsonScrapedFileInput" accept=".json" class="hidden" onchange="handleScrapedJsonUpload(event)">
+                    </label>
+                </div>
             </div>
         </div>
     </div>
