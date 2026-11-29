@@ -446,9 +446,12 @@
                         </div>
                     </div>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button onclick="openWhatsAppCampaignModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center gap-1.5">
-                        <i class="fa-solid fa-paper-plane"></i> Review &amp; Auto-Send Alerts
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div id="waBannerYearButtons" class="flex flex-wrap items-center gap-1.5">
+                        <!-- Per-year quick WhatsApp alert buttons injected dynamically -->
+                    </div>
+                    <button onclick="openWhatsAppCampaignModal('ALL')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-paper-plane"></i> All Years
                     </button>
                     <button onclick="dismissWaBanner()" class="px-2 py-1.5 text-xs text-emerald-700 hover:text-emerald-950 font-semibold">Later</button>
                 </div>
@@ -879,6 +882,19 @@
                         <option value="18">18–22 sec (Extra Safe)</option>
                         <option value="25">25–30 sec (Slow)</option>
                     </select>
+                </div>
+            </div>
+
+            <!-- Per-Year Separate Selection Bar -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-slate-700 uppercase text-[11px] flex items-center gap-1.5">
+                        <i class="fa-solid fa-calendar-days text-emerald-600"></i> Select Academic Year (Send ONLY to chosen year):
+                    </span>
+                    <span id="waActiveYearBadge" class="text-[11px] font-bold text-emerald-700">Showing: All Years</span>
+                </div>
+                <div id="waYearButtonsBar" class="flex flex-wrap items-center gap-1.5">
+                    <!-- Rendered by renderWaYearButtons() -->
                 </div>
             </div>
 

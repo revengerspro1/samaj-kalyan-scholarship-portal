@@ -294,6 +294,18 @@ function updateStats() {
         return !entry || (Date.now() - (entry.sentAt || 0) > weekMs);
     });
     setText('waUnnotifiedCount', unnotified.length);
+
+    const bannerYearsEl = document.getElementById('waBannerYearButtons');
+    if (bannerYearsEl) {
+        bannerYearsEl.innerHTML = WA_ACADEMIC_SESSIONS.map(yr => {
+            const cnt = unnotified.filter(s => s.academic_year === yr).length;
+            const styleCls = cnt > 0
+                ? 'bg-white hover:bg-emerald-100 text-emerald-900 border-emerald-400'
+                : 'bg-emerald-50/50 text-emerald-700/60 border-emerald-200';
+            return `<button onclick="openWhatsAppCampaignModal('${yr}')" class="px-2.5 py-1 text-[11px] font-extrabold rounded-lg border transition shadow-2xs ${styleCls}" title="Open WhatsApp Alert Center ONLY for ${yr}">${yr} (${cnt})</button>`;
+        }).join('');
+    }
+
     const waBanner = document.getElementById('waAlertBanner');
     if (waBanner) {
         if (unnotified.length > 0 && !sessionStorage.getItem('sk_wa_banner_dismissed')) {
@@ -1539,8 +1551,10 @@ function closeViewModal() {
 // AUTO WHATSAPP WEB ALERT & OBJECTION SOLUTION CENTER
 // =========================================================================
 const WA_HISTORY_KEY = 'samaj_kalyan_wa_history_v1';
+const WA_ACADEMIC_SESSIONS = ['2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
 let waExtensionConnected = false;
 let waExtensionVersion = '';
+let waSelectedYear = 'ALL';
 let waQueueItems = [];
 let waSelectedIds = new Set();
 let waPreviewStudentId = null;
@@ -1645,11 +1659,19 @@ function updateWaBridgeBannerUI() {
     }
 }
 
-async function openWhatsAppCampaignModal() {
+async function openWhatsAppCampaignModal(preferredYear) {
     const modal = document.getElementById('waCampaignModal');
     if (!modal) return;
-    modal.classList.remove('hidden');
 
+    if (typeof preferredYear === 'string' && (preferredYear === 'ALL' || WA_ACADEMIC_SESSIONS.includes(preferredYear))) {
+        waSelectedYear = preferredYear;
+    } else if (currentFilters.academicYear && currentFilters.academicYear !== 'ALL') {
+        waSelectedYear = currentFilters.academicYear;
+    } else {
+        waSelectedYear = 'ALL';
+    }
+
+    modal.classList.remove('hidden');
     renderWaCampaignList();
 
     const ping = await sendPortalBridgeCmd('WA_PING', {}, 1500);
@@ -1668,7 +1690,12 @@ function closeWhatsAppCampaignModal() {
     if (modal) modal.classList.add('hidden');
 }
 
-function getFilteredWaQueue() {
+function selectWaYear(year) {
+    waSelectedYear = year || 'ALL';
+    renderWaCampaignList();
+}
+
+function getFilteredWaQueue(ignoreYear = false) {
     const mode = document.getElementById('waQueueFilter')?.value || 'ALL_ACTIONABLE';
     const skipRecent = document.getElementById('waSkipRecentCheck')?.checked !== false;
     const hist = getWaHistory();
@@ -1676,6 +1703,7 @@ function getFilteredWaQueue() {
 
     return studentsData.filter(s => {
         if (!isActionableStudent(s)) return false;
+        if (!ignoreYear && waSelectedYear !== 'ALL' && s.academic_year !== waSelectedYear) return false;
         const st = (s.current_status || '').toUpperCase();
         const days = Number(s.pending_days || 0);
 
@@ -1692,11 +1720,42 @@ function getFilteredWaQueue() {
     });
 }
 
+function renderWaYearButtons(allFilteredPool) {
+    const bar = document.getElementById('waYearButtonsBar');
+    if (!bar) return;
+
+    const choices = [
+        { value: 'ALL', label: 'All Years', count: allFilteredPool.length },
+        ...WA_ACADEMIC_SESSIONS.map(yr => ({
+            value: yr,
+            label: yr,
+            count: allFilteredPool.filter(s => s.academic_year === yr).length
+        }))
+    ];
+
+    bar.innerHTML = choices.map(c => {
+        const active = waSelectedYear === c.value;
+        const cls = active
+            ? 'bg-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-300 shadow-xs'
+            : (c.count > 0
+                ? 'bg-white text-slate-800 border-slate-300 hover:bg-emerald-50 hover:border-emerald-400'
+                : 'bg-gray-100 text-gray-400 border-gray-200 hover:bg-gray-200');
+        return `<button type="button" onclick="selectWaYear('${c.value}')" class="px-3 py-1.5 rounded-lg border text-xs font-extrabold transition ${cls}">
+            ${c.label} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] ${active ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-700'}">${c.count}</span>
+        </button>`;
+    }).join('');
+
+    setText('waActiveYearBadge', waSelectedYear === 'ALL' ? 'Showing: All Academic Years' : `Showing ONLY: ${waSelectedYear}`);
+}
+
 function renderWaCampaignList() {
     const listEl = document.getElementById('waQueueList');
     if (!listEl) return;
 
-    waQueueItems = getFilteredWaQueue();
+    const allPool = getFilteredWaQueue(true);
+    renderWaYearButtons(allPool);
+
+    waQueueItems = waSelectedYear === 'ALL' ? allPool : allPool.filter(s => s.academic_year === waSelectedYear);
     waSelectedIds = new Set(
         waQueueItems.filter(s => getNormalizedPhone(s.mobile_number).length >= 12).map(s => s.id)
     );
@@ -1704,7 +1763,12 @@ function renderWaCampaignList() {
 
     const hist = getWaHistory();
     if (waQueueItems.length === 0) {
-        listEl.innerHTML = `<div class="p-6 text-center text-gray-500">No students match this filter (or all were already alerted within 7 days). Uncheck "Skip students alerted in last 7 days" to view everyone.</div>`;
+        const yrText = waSelectedYear === 'ALL' ? 'all sessions' : `session ${waSelectedYear}`;
+        listEl.innerHTML = `<div class="p-6 text-center text-gray-500">No students match in <strong>${yrText}</strong> (or already alerted within 7 days). Uncheck "Skip students alerted in last 7 days" or choose another year above.</div>`;
+        setText('waPreviewTarget', 'No matching student');
+        const bodyEl = document.getElementById('waPreviewBody');
+        if (bodyEl) bodyEl.innerText = `No pending actionable alerts for ${yrText} under current filter.`;
+        setText('waPreviewFixes', '');
         updateWaSelectionCount();
         return;
     }
