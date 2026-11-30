@@ -73,7 +73,15 @@
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (!msg || !msg.action) return false;
 
-        if (msg.action === 'getStatus' || msg.action === 'togglePause' || msg.action === 'exportData' || msg.action === 'freshRestart' || msg.action === 'publishNow') {
+        if (
+            msg.action === 'getStatus' ||
+            msg.action === 'startScan' ||
+            msg.action === 'stopScan' ||
+            msg.action === 'togglePause' ||
+            msg.action === 'exportData' ||
+            msg.action === 'freshRestart' ||
+            msg.action === 'publishNow'
+        ) {
             sendToMainWorld({ action: msg.action }, 2000).then((resp) => {
                 sendResponse(resp || null);
             });

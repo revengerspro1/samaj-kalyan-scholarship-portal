@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('btnFresh').addEventListener('click', () => {
-        sendTabCommand('freshRestart', () => updatePopupUI());
+        sendTabCommand('stopScan', () => updatePopupUI());
     });
 
     document.getElementById('btnOpenPortal').addEventListener('click', () => {
@@ -175,19 +175,22 @@ function updatePopupUI() {
 
         const state = response.state || {};
         const count = response.count || 0;
-        const currentYear = !state.isRunning || state.currentSessionIndex >= TARGET_SESSIONS.length
-            ? 'All Completed'
+        const isDone = Boolean(state.completedRunPublished || (state.currentSessionIndex >= TARGET_SESSIONS.length && count > 0));
+        const currentYear = !state.isRunning
+            ? (isDone ? 'Completed' : 'Standby')
             : (TARGET_SESSIONS[state.currentSessionIndex] || 'Done');
 
         document.getElementById('extSession').innerText = currentYear;
         document.getElementById('extCount').innerText = `${count} Forms`;
 
-        if (!state.isRunning || state.currentSessionIndex >= TARGET_SESSIONS.length) {
-            document.getElementById('extStatus').innerText = `Finished! ${count} records ready. Click ↺ Fresh to rescan.`;
-            document.getElementById('btnToggle').innerText = '✓ Finished';
+        if (!state.isRunning) {
+            document.getElementById('extStatus').innerText = isDone
+                ? `Completed! ${count} records ready. Press ▶ Start Scan to rescan.`
+                : 'Standby — Portal untouched until you press ▶ Start Scan.';
+            document.getElementById('btnToggle').innerText = '▶ Start Scan';
             document.getElementById('btnToggle').className = 'btn btn-success';
         } else if (state.isPaused) {
-            document.getElementById('extStatus').innerText = 'Scraper is paused. Click Resume.';
+            document.getElementById('extStatus').innerText = 'Scraper is paused. Click ▶ Resume.';
             document.getElementById('btnToggle').innerText = '▶ Resume';
             document.getElementById('btnToggle').className = 'btn btn-success';
         } else {

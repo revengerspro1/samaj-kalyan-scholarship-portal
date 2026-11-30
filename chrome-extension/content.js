@@ -1,12 +1,12 @@
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v5.1 (MAIN WORLD)
+ * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v5.2.1 (MAIN WORLD)
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
-console.log("%c[Samaj Kalyan Extension v5.1] Active in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
+console.log("%c[Samaj Kalyan Extension v5.2.1] Standby in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
 const STORAGE_KEY_STATE = 'samaj_kalyan_scraper_state_v5';
 const STORAGE_KEY_DATA = 'samaj_kalyan_scraped_data_v5';
@@ -16,6 +16,7 @@ let lastPortalAlert = '';
 let lastHeartbeat = Date.now();
 let loopRunning = false;
 let pageSizeAttempted = false;
+let hudMinimized = false;
 let lastGithubHudText = 'GitHub Auto-Sync: Ready';
 let lastGithubHudColor = '#94a3b8';
 const liveLogs = [];
@@ -23,31 +24,39 @@ const liveLogs = [];
 function addLog(msg) {
     const ts = new Date().toTimeString().slice(0, 8);
     const line = `[${ts}] ${msg}`;
-    console.log("[Samaj Kalyan v5.1]", msg);
+    console.log("[Samaj Kalyan v5.2.1]", msg);
     liveLogs.push(line);
     if (liveLogs.length > 4) liveLogs.shift();
     const logEl = document.getElementById('hudMiniLogs');
     if (logEl) logEl.innerText = liveLogs.join('\n');
 }
 
-// Safe dialog overrides so native alerts/confirms never freeze automation
+// Intercept native alerts/confirms ONLY while actively running (never interfere during manual portal use)
 try {
+    const origAlert = window.alert.bind(window);
+    const origConfirm = window.confirm.bind(window);
+    const origPrompt = window.prompt.bind(window);
     window.alert = function(msg) {
+        if (!state || !state.isRunning || state.isPaused) return origAlert(msg);
         lastPortalAlert = String(msg || '');
         addLog(`Alert dismissed: ${lastPortalAlert.slice(0, 60)}`);
         return true;
     };
     window.confirm = function(msg) {
+        if (!state || !state.isRunning || state.isPaused) return origConfirm(msg);
         lastPortalAlert = String(msg || '');
         addLog(`Confirm auto-accepted: ${lastPortalAlert.slice(0, 60)}`);
         return true;
     };
-    window.prompt = function(msg, def) { return def || ''; };
+    window.prompt = function(msg, def) {
+        if (!state || !state.isRunning || state.isPaused) return origPrompt(msg, def);
+        return def || '';
+    };
 } catch (e) {}
 
-function createFreshState() {
+function createFreshState(autoStart = false) {
     return {
-        isRunning: true,
+        isRunning: Boolean(autoStart),
         isPaused: false,
         completedRunPublished: false,
         currentSessionIndex: 0,
@@ -231,10 +240,12 @@ function isRowDone(appId, studentName) {
 }
 
 // ==========================================
-// SAFE POPUP DISMISSER (Never touches HUD or Student Form Close)
+// SAFE POPUP DISMISSER (Only active after user clicks Start; never touches Standby browsing)
 // ==========================================
 setInterval(() => {
-    dismissAllPopups();
+    if (state && state.isRunning && !state.isPaused) {
+        dismissAllPopups();
+    }
 }, 250);
 
 function isStudentFormContainer(el) {
@@ -621,21 +632,54 @@ function createOrUpdateHud() {
         document.body.appendChild(hud);
     }
 
-    const currentYear = TARGET_SESSIONS[state.currentSessionIndex] || 'Done';
+    const currentYear = state.isRunning ? (TARGET_SESSIONS[state.currentSessionIndex] || 'Done') : (state.completedRunPublished ? 'Done' : 'Standby');
     const totalForms = getScrapedData().length;
     const completedForms = getScrapedData().filter(d => d.form_extracted).length;
+    const dotColor = !state.isRunning
+        ? (state.completedRunPublished ? '#10b981' : '#64748b')
+        : (state.isPaused ? '#f59e0b' : '#10b981');
 
+    if (hudMinimized) {
+        hud.style.width = 'auto';
+        hud.innerHTML = `
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dotColor};"></span>
+                <span style="font-weight:700;color:#60a5fa;">Samaj Kalyan</span>
+                ${!state.isRunning
+                    ? `<button id="hudStartScanMini" style="padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:#10b981;color:white;">▶ Start</button>`
+                    : `<button id="hudPauseResumeMini" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:${state.isPaused ? '#10b981' : '#475569'};color:white;">${state.isPaused ? '▶ Resume' : '⏸ Pause'}</button>`}
+                <button id="hudExpandBtn" title="Expand panel" style="padding:3px 7px;border-radius:5px;font-size:11px;cursor:pointer;border:1px solid #334155;background:#1e293b;color:#cbd5e1;">▢</button>
+            </div>
+        `;
+        const bStart = document.getElementById('hudStartScanMini');
+        if (bStart) bStart.onclick = () => startFreshScan();
+        const bPause = document.getElementById('hudPauseResumeMini');
+        if (bPause) bPause.onclick = () => {
+            state.isPaused = !state.isPaused;
+            saveState();
+            createOrUpdateHud();
+            if (!state.isPaused) { lastHeartbeat = Date.now(); runScraperLoop(); }
+        };
+        const bExp = document.getElementById('hudExpandBtn');
+        if (bExp) bExp.onclick = () => { hudMinimized = false; createOrUpdateHud(); };
+        return;
+    }
+
+    hud.style.width = '340px';
     hud.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 7px; margin-bottom: 8px;">
             <div style="font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
-                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${state.isPaused ? '#f59e0b' : '#10b981'};"></span>
-                Samaj Kalyan Auto-Scraper v5.2.0
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${dotColor};"></span>
+                Samaj Kalyan Auto-Scraper v5.2.1
             </div>
-            <span style="font-size: 10px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">Page ${state.currentPage} • Row ${(state.currentRowIndex || 0) + 1}</span>
+            <div style="display:flex;align-items:center;gap:4px;">
+                <span style="font-size: 10px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">Page ${state.currentPage} • Row ${(state.currentRowIndex || 0) + 1}</span>
+                <button id="hudMinimizeBtn" title="Minimize" style="padding: 1px 6px; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid #334155; background: #1e293b; color: #94a3b8;">—</button>
+            </div>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px;">
             <div style="background: #1e293b; padding: 7px; border-radius: 6px;">
-                <div style="font-size: 9px; color: #94a3b8; text-transform: uppercase;">Session (${Math.min(state.currentSessionIndex + 1, TARGET_SESSIONS.length)}/${TARGET_SESSIONS.length})</div>
+                <div style="font-size: 9px; color: #94a3b8; text-transform: uppercase;">Session (${state.isRunning ? Math.min(state.currentSessionIndex + 1, TARGET_SESSIONS.length) + '/' + TARGET_SESSIONS.length : 'Idle'})</div>
                 <div style="font-size: 14px; font-weight: 700; color: #38bdf8;">${currentYear}</div>
             </div>
             <div style="background: #1e293b; padding: 7px; border-radius: 6px;">
@@ -644,25 +688,38 @@ function createOrUpdateHud() {
             </div>
         </div>
         <div style="margin-bottom: 8px;">
-            <div id="hudStatusMsg" style="font-size: 12px; color: #f8fafc; font-weight: 600; line-height: 1.35; min-height: 18px; word-break: break-word;">Initializing engine...</div>
+            <div id="hudStatusMsg" style="font-size: 12px; color: #f8fafc; font-weight: 600; line-height: 1.35; min-height: 18px; word-break: break-word;">${state.isRunning ? 'Running...' : 'Standby — Press ▶ Start Scan when ready.'}</div>
             <div id="hudGithubStatus" style="margin-top: 4px; font-size: 10px; font-weight: 600; color: ${lastGithubHudColor}; background: #0f172a; border: 1px solid #334155; border-radius: 5px; padding: 4px 6px;">${lastGithubHudText}</div>
-            <div id="hudMiniLogs" style="margin-top: 5px; font-family: monospace; font-size: 10px; color: #94a3b8; background: #020617; padding: 5px 6px; border-radius: 5px; max-height: 54px; overflow: hidden; white-space: pre-wrap;">${liveLogs.join('\n') || 'Waiting for action...'}</div>
+            <div id="hudMiniLogs" style="margin-top: 5px; font-family: monospace; font-size: 10px; color: #94a3b8; background: #020617; padding: 5px 6px; border-radius: 5px; max-height: 54px; overflow: hidden; white-space: pre-wrap;">${liveLogs.join('\n') || 'Waiting for Start button...'}</div>
         </div>
         <div style="display: flex; gap: 5px;">
-            <button id="hudPauseResume" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">
-                ${state.isPaused ? '▶ Resume' : '⏸ Pause'}
-            </button>
-            <button id="hudDownloadData" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
+            ${!state.isRunning
+                ? `<button id="hudStartScan" style="flex: 1.4; padding: 7px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer; border: none; background: #10b981; color: white;">▶ Start Scan</button>`
+                : `<button id="hudPauseResume" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">${state.isPaused ? '▶ Resume' : '⏸ Pause'}</button>`}
+            <button id="hudDownloadData" style="flex: 0.9; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
                 📥 Export
             </button>
-            <button id="hudPublishGithub" title="Push scraped data to GitHub Website & replace old data" style="flex: 1.1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; background: #059669; color: white;">
+            <button id="hudPublishGithub" title="Push scraped data to GitHub Website & replace old data" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; background: #059669; color: white;">
                 🚀 GitHub
             </button>
-            <button id="hudResetData" title="Restart completely from scratch (2022-23)" style="padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid #ef4444; background: #450a0a; color: #fecaca;">
-                ↺ Fresh
+            <button id="hudResetData" title="Stop and clear scan progress to Standby" style="padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid #ef4444; background: #450a0a; color: #fecaca;">
+                ■ Stop
             </button>
         </div>
     `;
+
+    const btnMin = document.getElementById('hudMinimizeBtn');
+    if (btnMin) {
+        btnMin.onclick = () => {
+            hudMinimized = true;
+            createOrUpdateHud();
+        };
+    }
+
+    const btnStart = document.getElementById('hudStartScan');
+    if (btnStart) {
+        btnStart.onclick = () => startFreshScan();
+    }
 
     const btnPause = document.getElementById('hudPauseResume');
     if (btnPause) {
@@ -689,12 +746,34 @@ function createOrUpdateHud() {
 
     const btnReset = document.getElementById('hudResetData');
     if (btnReset) {
-        btnReset.onclick = () => {
-            wipeAllStorage();
-            window.name = '';
-            location.reload();
-        };
+        btnReset.onclick = () => stopScanToStandby();
     }
+}
+
+function startFreshScan() {
+    wipeAllStorage();
+    window.name = 'SAMAJ_KALYAN_RUN_' + Date.now();
+    pageSizeAttempted = false;
+    loopRunning = false;
+    state = createFreshState(true);
+    saveState();
+    lastHeartbeat = Date.now();
+    createOrUpdateHud();
+    setHudStatus('Starting fresh scan from 2022-23...');
+    addLog('User clicked Start -> running full scan from 2022-23');
+    runScraperLoop();
+}
+
+function stopScanToStandby() {
+    wipeAllStorage();
+    window.name = 'SAMAJ_KALYAN_RUN_' + Date.now();
+    pageSizeAttempted = false;
+    loopRunning = false;
+    state = createFreshState(false);
+    saveState();
+    createOrUpdateHud();
+    setHudStatus('Standby — Press ▶ Start Scan when ready.');
+    addLog('Stopped scan -> returned to Standby.');
 }
 
 function setGithubHudStatus(text, color = '#94a3b8') {
@@ -1355,7 +1434,8 @@ async function runScraperLoop() {
         createOrUpdateHud();
 
         if (!state.isRunning) {
-            setHudStatus("All sessions completed. Click Fresh (↺) to re-run.");
+            const hasCompleted = state.completedRunPublished || (state.currentSessionIndex >= TARGET_SESSIONS.length && getScrapedData().length > 0);
+            setHudStatus(hasCompleted ? "All sessions completed! Press ▶ Start Scan to re-run." : "Standby — Press ▶ Start Scan when ready.");
             return;
         }
 
@@ -1494,23 +1574,31 @@ window.addEventListener('SK_BG_TO_EXT', async (event) => {
         if (msg.action === 'getStatus') {
             reloadStateFromStorage();
             payload = { state, count: getScrapedData().length };
+        } else if (msg.action === 'startScan') {
+            startFreshScan();
+            payload = { state, count: getScrapedData().length };
+        } else if (msg.action === 'stopScan') {
+            stopScanToStandby();
+            payload = { state, count: getScrapedData().length };
         } else if (msg.action === 'togglePause') {
-            state.isPaused = !state.isPaused;
-            saveState();
-            createOrUpdateHud();
-            if (!state.isPaused) {
-                lastHeartbeat = Date.now();
-                runScraperLoop();
+            if (!state.isRunning) {
+                startFreshScan();
+            } else {
+                state.isPaused = !state.isPaused;
+                saveState();
+                createOrUpdateHud();
+                if (!state.isPaused) {
+                    lastHeartbeat = Date.now();
+                    runScraperLoop();
+                }
             }
             payload = { state, count: getScrapedData().length };
         } else if (msg.action === 'exportData') {
             exportScrapedData();
             payload = { ok: true, count: getScrapedData().length };
         } else if (msg.action === 'freshRestart') {
-            wipeAllStorage();
-            window.name = '';
-            payload = { ok: true };
-            setTimeout(() => location.reload(), 150);
+            stopScanToStandby();
+            payload = { state, count: getScrapedData().length };
         } else if (msg.action === 'publishNow') {
             payload = await triggerGitHubPublish(false);
         }

@@ -536,7 +536,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         }
 
         if (msg.action === 'WA_PING' || msg.action === 'WA_GET_STATUS') {
-            sendResponse({ ok: true, version: '5.2.0', queue: getPublicWaState() });
+            sendResponse({ ok: true, version: '5.2.1', queue: getPublicWaState() });
             return false;
         }
 
