@@ -1,8 +1,8 @@
-window.DEFAULT_DATA_VERSION = "2026-11-30T10:26:30.917Z|115";
-window.DEFAULT_DATA_UPDATED_AT = "2026-11-30T10:26:30.917Z";
+window.DEFAULT_DATA_VERSION = "2026-11-30T10:37:07.912Z|115";
+window.DEFAULT_DATA_UPDATED_AT = "2026-11-30T10:37:07.912Z";
 window.DEFAULT_SCHOLARSHIP_DATA = [
   {
-    "id": 1796034306144,
+    "id": 1796034950197,
     "sr_no": 1,
     "academic_year": "2025-26",
     "submit_date": "29-05-2026 14:12:37 PM",
@@ -55,7 +55,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034310746,
+    "id": 1796034956353,
     "sr_no": 2,
     "academic_year": "2025-26",
     "submit_date": "18-06-2026 16:28:23 PM",
@@ -114,7 +114,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034315793,
+    "id": 1796034960046,
     "sr_no": 3,
     "academic_year": "2025-26",
     "submit_date": "23-08-2026 17:06:04 PM",
@@ -167,7 +167,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034320083,
+    "id": 1796034963998,
     "sr_no": 4,
     "academic_year": "2025-26",
     "submit_date": "23-08-2026 17:11:35 PM",
@@ -220,7 +220,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034326612,
+    "id": 1796034967884,
     "sr_no": 5,
     "academic_year": "2025-26",
     "submit_date": "24-08-2026 11:50:15 AM",
@@ -279,7 +279,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034330608,
+    "id": 1796034972384,
     "sr_no": 6,
     "academic_year": "2025-26",
     "submit_date": "02-09-2026 17:34:19 PM",
@@ -356,7 +356,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034334575,
+    "id": 1796034976473,
     "sr_no": 7,
     "academic_year": "2025-26",
     "submit_date": "02-09-2026 17:42:12 PM",
@@ -415,7 +415,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034338826,
+    "id": 1796034980836,
     "sr_no": 8,
     "academic_year": "2025-26",
     "submit_date": "26-10-2026 15:19:21 PM",
@@ -486,7 +486,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034344140,
+    "id": 1796034984875,
     "sr_no": 9,
     "academic_year": "2025-26",
     "submit_date": "06-11-2026 16:37:53 PM",
@@ -557,7 +557,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034348691,
+    "id": 1796034989700,
     "sr_no": 10,
     "academic_year": "2025-26",
     "submit_date": "23-11-2026 14:08:54 PM",
@@ -658,7 +658,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034352000,
+    "id": 1796034993438,
     "sr_no": 11,
     "academic_year": "2025-26",
     "submit_date": "26-11-2026 16:35:33 PM",
@@ -765,7 +765,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034356517,
+    "id": 1796034997934,
     "sr_no": 12,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 12:16:47 PM",
@@ -854,7 +854,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034361051,
+    "id": 1796035001802,
     "sr_no": 13,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 12:20:12 PM",
@@ -943,7 +943,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034365744,
+    "id": 1796035005408,
     "sr_no": 14,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 12:24:26 PM",
@@ -1026,7 +1026,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034370023,
+    "id": 1796035010537,
     "sr_no": 15,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 14:23:20 PM",
@@ -1115,7 +1115,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034374190,
+    "id": 1796035014475,
     "sr_no": 16,
     "academic_year": "2025-26",
     "submit_date": "30-11-2026 13:35:11 PM",
@@ -1186,7 +1186,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034378785,
+    "id": 1796035018690,
     "sr_no": 17,
     "academic_year": "2025-26",
     "submit_date": "30-11-2026 15:03:04 PM",
@@ -1281,7 +1281,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796034383042,
+    "id": 1796035022357,
     "sr_no": 18,
     "academic_year": "2025-26",
     "submit_date": "30-11-2026 15:24:37 PM",
