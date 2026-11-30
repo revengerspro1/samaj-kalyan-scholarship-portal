@@ -39,6 +39,30 @@ function utf8ToBase64(text) {
     return Buffer.from(text, 'utf8').toString('base64');
 }
 
+/** Decodes GitHub UTF-8 Base64 content cleanly (safe for Devanagari text). */
+function base64ToUtf8(b64) {
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    if (!clean) return '';
+    if (typeof TextDecoder !== 'undefined') {
+        const bin = atob(clean);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+        }
+        return new TextDecoder('utf-8').decode(bytes);
+    }
+    return Buffer.from(clean, 'base64').toString('utf8');
+}
+
+/** Merges new records for selected session(s) cleanly without disturbing untouched years. */
+function mergeRecordsForSessions(existingRecords, newRecords, scannedSessions) {
+    const sessionSet = new Set(Array.isArray(scannedSessions) ? scannedSessions : []);
+    const kept = Array.isArray(existingRecords)
+        ? existingRecords.filter(r => r && !sessionSet.has(inferAcademicYear(r)))
+        : [];
+    return normalizeDataset([...kept, ...(Array.isArray(newRecords) ? newRecords : [])]);
+}
+
 /** Escapes a single CSV cell value consistently. */
 function csvEscape(value) {
     if (value === undefined || value === null) return '';
@@ -281,7 +305,29 @@ async function savePublishStatus(statusObj) {
     await chrome.storage.local.set({ [STORAGE_GH_STATUS]: statusObj });
 }
 
-async function commitDatasetToGitHubOnce(cfg, files, count) {
+async function fetchRemoteDatasetJson(cfg) {
+    const baseApi = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
+    try {
+        const fileMeta = await githubFetch(`${baseApi}/contents/scholarship_data.json?ref=${encodeURIComponent(cfg.branch)}`, cfg.token);
+        if (fileMeta && fileMeta.content) {
+            const parsed = JSON.parse(base64ToUtf8(fileMeta.content));
+            return Array.isArray(parsed) ? parsed : [];
+        }
+        if (fileMeta && fileMeta.sha) {
+            const blob = await githubFetch(`${baseApi}/git/blobs/${fileMeta.sha}`, cfg.token);
+            if (blob && blob.content) {
+                const parsed = JSON.parse(base64ToUtf8(blob.content));
+                return Array.isArray(parsed) ? parsed : [];
+            }
+        }
+    } catch (err) {
+        if (err.status === 404) return [];
+        throw err;
+    }
+    return [];
+}
+
+async function commitDatasetToGitHubOnce(cfg, files, count, commitTitle) {
     const baseApi = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
     const branchRef = `heads/${encodeURIComponent(cfg.branch)}`;
 
@@ -315,7 +361,7 @@ async function commitDatasetToGitHubOnce(cfg, files, count) {
     const newCommit = await githubFetch(`${baseApi}/git/commits`, cfg.token, {
         method: 'POST',
         body: JSON.stringify({
-            message: `Auto-update scholarship data (${count} records) [${dateLabel}]`,
+            message: `${commitTitle || `Auto-update scholarship data (${count} records)`} [${dateLabel}]`,
             tree: newTree.sha,
             parents: [headSha]
         })
@@ -332,21 +378,24 @@ async function commitDatasetToGitHubOnce(cfg, files, count) {
     };
 }
 
-async function handlePublishRequest(rawRecords, autoTrigger) {
+async function handlePublishRequest(rawRecords, autoTrigger, options = {}) {
     if (publishInFlight) {
         return publishInFlight;
     }
 
     publishInFlight = (async () => {
-        const normalized = normalizeDataset(rawRecords);
-        if (normalized.length === 0) {
+        const replaceMode = options.replaceMode === 'replace_sessions' ? 'replace_sessions' : 'replace_all';
+        const scannedSessions = Array.isArray(options.scannedSessions) ? options.scannedSessions.filter(Boolean) : [];
+        const scannedNormalized = normalizeDataset(rawRecords);
+        if (scannedNormalized.length === 0) {
             return { ok: false, error: 'No valid student records found to publish.' };
         }
 
-        // Cache latest completed snapshot locally so Popup can retry publish if token is added right after scan
         await chrome.storage.local.set({
             [STORAGE_LAST_SNAPSHOT]: {
-                records: normalized,
+                records: scannedNormalized,
+                replaceMode,
+                scannedSessions,
                 savedAt: new Date().toISOString()
             }
         });
@@ -355,22 +404,44 @@ async function handlePublishRequest(rawRecords, autoTrigger) {
         const websiteUrl = getWebsiteUrl(cfg);
 
         if (autoTrigger && cfg.autoPublish === false) {
-            return { ok: true, skippedDisabled: true, count: normalized.length, websiteUrl };
+            return { ok: true, skippedDisabled: true, count: scannedNormalized.length, websiteUrl };
         }
 
         if (!cfg.token) {
             const status = {
                 state: 'needs_token',
-                message: `Scan finished (${normalized.length} records). Add GitHub Token in Extension Popup to auto-publish.`,
-                count: normalized.length,
+                message: `Scan finished (${scannedNormalized.length} records). Add GitHub Token in Extension Popup to auto-publish.`,
+                count: scannedNormalized.length,
                 websiteUrl,
                 timestamp: Date.now()
             };
             await savePublishStatus(status);
-            return { ok: false, needsToken: true, error: status.message, count: normalized.length, websiteUrl };
+            return { ok: false, needsToken: true, error: status.message, count: scannedNormalized.length, websiteUrl };
         }
 
-        const files = buildPortalFiles(normalized);
+        let finalRecords = scannedNormalized;
+        let commitTitle = `Auto-update scholarship data (${scannedNormalized.length} records)`;
+
+        if (replaceMode === 'replace_sessions' && scannedSessions.length > 0) {
+            let existingRemote;
+            try {
+                existingRemote = await fetchRemoteDatasetJson(cfg);
+            } catch (err) {
+                const errStatus = {
+                    state: 'error',
+                    message: `Aborted partial merge to keep other years safe: ${err.message}`,
+                    count: scannedNormalized.length,
+                    websiteUrl,
+                    timestamp: Date.now()
+                };
+                await savePublishStatus(errStatus);
+                return { ok: false, error: errStatus.message, count: scannedNormalized.length, websiteUrl };
+            }
+            finalRecords = mergeRecordsForSessions(existingRemote, scannedNormalized, scannedSessions);
+            commitTitle = `Auto-update ${scannedSessions.join(',')} (${scannedNormalized.length} rows, total ${finalRecords.length})`;
+        }
+
+        const files = buildPortalFiles(finalRecords);
 
         if (
             autoTrigger &&
@@ -382,7 +453,10 @@ async function handlePublishRequest(rawRecords, autoTrigger) {
             return {
                 ok: true,
                 skippedDuplicate: true,
-                count: normalized.length,
+                count: finalRecords.length,
+                scannedCount: scannedNormalized.length,
+                replaceMode,
+                scannedSessions,
                 commitSha: lastStatus.commitSha,
                 commitUrl: lastStatus.commitUrl,
                 websiteUrl
@@ -391,36 +465,40 @@ async function handlePublishRequest(rawRecords, autoTrigger) {
 
         await savePublishStatus({
             state: 'publishing',
-            message: `Publishing ${normalized.length} records to GitHub...`,
-            count: normalized.length,
+            message: `Publishing ${finalRecords.length} records to GitHub...`,
+            count: finalRecords.length,
             websiteUrl,
             timestamp: Date.now()
         });
 
         let commitResult;
         try {
-            commitResult = await commitDatasetToGitHubOnce(cfg, files, normalized.length);
+            commitResult = await commitDatasetToGitHubOnce(cfg, files, finalRecords.length, commitTitle);
         } catch (err) {
-            // Retry once if remote branch advanced while building commit
             if (err.status === 409 || err.status === 422) {
-                commitResult = await commitDatasetToGitHubOnce(cfg, files, normalized.length);
+                commitResult = await commitDatasetToGitHubOnce(cfg, files, finalRecords.length, commitTitle);
             } else {
                 const errStatus = {
                     state: 'error',
                     message: err.message || 'GitHub publish failed',
-                    count: normalized.length,
+                    count: finalRecords.length,
                     websiteUrl,
                     timestamp: Date.now()
                 };
                 await savePublishStatus(errStatus);
-                return { ok: false, error: errStatus.message, count: normalized.length, websiteUrl };
+                return { ok: false, error: errStatus.message, count: finalRecords.length, websiteUrl };
             }
         }
 
         const successStatus = {
             state: 'success',
-            message: `Published ${normalized.length} records to GitHub website`,
-            count: normalized.length,
+            message: replaceMode === 'replace_sessions' && scannedSessions.length > 0
+                ? `Updated ${scannedSessions.join(',')} (${scannedNormalized.length} rows) • ${finalRecords.length} total on website`
+                : `Published ${finalRecords.length} records to GitHub website`,
+            count: finalRecords.length,
+            scannedCount: scannedNormalized.length,
+            replaceMode,
+            scannedSessions,
             commitSha: commitResult.commitSha,
             commitUrl: commitResult.commitUrl,
             websiteUrl,
@@ -432,7 +510,10 @@ async function handlePublishRequest(rawRecords, autoTrigger) {
 
         return {
             ok: true,
-            count: normalized.length,
+            count: finalRecords.length,
+            scannedCount: scannedNormalized.length,
+            replaceMode,
+            scannedSessions,
             commitSha: commitResult.commitSha,
             commitUrl: commitResult.commitUrl,
             websiteUrl,
@@ -511,7 +592,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         }
 
         if (msg.action === 'PUBLISH_GITHUB') {
-            handlePublishRequest(msg.records, Boolean(msg.auto))
+            handlePublishRequest(msg.records, Boolean(msg.auto), {
+                replaceMode: msg.replaceMode,
+                scannedSessions: msg.scannedSessions
+            })
                 .then(res => sendResponse(res))
                 .catch(err => sendResponse({ ok: false, error: err.message }));
             return true;
@@ -528,7 +612,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
                     if (!snap || !Array.isArray(snap.records) || snap.records.length === 0) {
                         return { ok: false, error: 'No completed scan snapshot cached yet.' };
                     }
-                    return handlePublishRequest(snap.records, false);
+                    return handlePublishRequest(snap.records, false, {
+                        replaceMode: snap.replaceMode,
+                        scannedSessions: snap.scannedSessions
+                    });
                 })
                 .then(res => sendResponse(res))
                 .catch(err => sendResponse({ ok: false, error: err.message }));
@@ -536,7 +623,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         }
 
         if (msg.action === 'WA_PING' || msg.action === 'WA_GET_STATUS') {
-            sendResponse({ ok: true, version: '5.2.1', queue: getPublicWaState() });
+            sendResponse({ ok: true, version: '5.3.0', queue: getPublicWaState() });
             return false;
         }
 
@@ -783,5 +870,14 @@ async function startWaCampaign(rawItems, delaySeconds, portalTabId) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { normalizeDataset, buildPortalFiles, utf8ToBase64, csvEscape, fnv1aHash, sanitizeWaItems };
+    module.exports = {
+        normalizeDataset,
+        buildPortalFiles,
+        utf8ToBase64,
+        base64ToUtf8,
+        mergeRecordsForSessions,
+        csvEscape,
+        fnv1aHash,
+        sanitizeWaItems
+    };
 }

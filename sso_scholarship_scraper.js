@@ -1,13 +1,13 @@
 (function () {
 /**
  * =========================================================================================
- * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v5.2.1 (MAIN WORLD)
+ * SAMAJ KALYAN SCHOLARSHIP CHROME EXTENSION - CONTENT SCRIPT v5.3.0 (MAIN WORLD)
  * A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)
  * Course: Bachelor of Hotel Management (BHM)
  * =========================================================================================
  */
 
-console.log("%c[Samaj Kalyan Extension v5.2.1] Standby in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
+console.log("%c[Samaj Kalyan Extension v5.3.0] Standby in MAIN world on Rajasthan SJE Portal!", "color: #4f46e5; font-size: 16px; font-weight: bold;");
 
 const STORAGE_KEY_STATE = 'samaj_kalyan_scraper_state_v5';
 const STORAGE_KEY_DATA = 'samaj_kalyan_scraped_data_v5';
@@ -18,6 +18,8 @@ let lastHeartbeat = Date.now();
 let loopRunning = false;
 let pageSizeAttempted = false;
 let hudMinimized = false;
+let portalDropdownWatched = false;
+let preferredSingleYear = '';
 let lastGithubHudText = 'GitHub Auto-Sync: Ready';
 let lastGithubHudColor = '#94a3b8';
 const liveLogs = [];
@@ -25,7 +27,7 @@ const liveLogs = [];
 function addLog(msg) {
     const ts = new Date().toTimeString().slice(0, 8);
     const line = `[${ts}] ${msg}`;
-    console.log("[Samaj Kalyan v5.2.1]", msg);
+    console.log("[Samaj Kalyan v5.3.0]", msg);
     liveLogs.push(line);
     if (liveLogs.length > 4) liveLogs.shift();
     const logEl = document.getElementById('hudMiniLogs');
@@ -55,11 +57,14 @@ try {
     };
 } catch (e) {}
 
-function createFreshState(autoStart = false) {
+function createFreshState(autoStart = false, singleYear = null) {
+    const cleanSingle = singleYear && /20\d{2}-\d{2}/.test(singleYear) ? singleYear : null;
     return {
         isRunning: Boolean(autoStart),
         isPaused: false,
         completedRunPublished: false,
+        scanScope: cleanSingle ? 'SINGLE' : 'ALL',
+        targetSessions: cleanSingle ? [cleanSingle] : [...TARGET_SESSIONS],
         currentSessionIndex: 0,
         currentPage: 1,
         currentRowIndex: 0,
@@ -73,6 +78,38 @@ function createFreshState(autoStart = false) {
         lastSignature: '',
         sameSignatureCount: 0
     };
+}
+
+function getActiveSessions() {
+    return Array.isArray(state?.targetSessions) && state.targetSessions.length > 0
+        ? state.targetSessions
+        : TARGET_SESSIONS;
+}
+
+function getCurrentPortalAcademicYear() {
+    try {
+        const yearSel = getAcademicYearSelect();
+        if (!yearSel || yearSel.selectedIndex < 0) return '';
+        const txt = (yearSel.options[yearSel.selectedIndex]?.text || '').trim();
+        const m = txt.match(/(20\d{2}-\d{2})/);
+        return m ? m[1] : '';
+    } catch (e) {
+        return '';
+    }
+}
+
+function attachPortalYearWatcher() {
+    try {
+        const yearSel = getAcademicYearSelect();
+        if (!yearSel || portalDropdownWatched || yearSel.dataset.skWatched === '1') return;
+        yearSel.dataset.skWatched = '1';
+        portalDropdownWatched = true;
+        yearSel.addEventListener('change', () => {
+            const yr = getCurrentPortalAcademicYear();
+            if (yr) preferredSingleYear = yr;
+            if (!state.isRunning) createOrUpdateHud();
+        });
+    } catch (e) {}
 }
 
 function wipeAllStorage() {
@@ -633,7 +670,13 @@ function createOrUpdateHud() {
         document.body.appendChild(hud);
     }
 
-    const currentYear = state.isRunning ? (TARGET_SESSIONS[state.currentSessionIndex] || 'Done') : (state.completedRunPublished ? 'Done' : 'Standby');
+    attachPortalYearWatcher();
+    const activeSessions = getActiveSessions();
+    const portalYear = getCurrentPortalAcademicYear();
+    const chosenYear = preferredSingleYear || portalYear || '2025-26';
+    const currentYear = state.isRunning
+        ? (activeSessions[state.currentSessionIndex] || 'Done')
+        : (state.completedRunPublished ? 'Done' : 'Standby');
     const totalForms = getScrapedData().length;
     const completedForms = getScrapedData().filter(d => d.form_extracted).length;
     const dotColor = !state.isRunning
@@ -643,17 +686,20 @@ function createOrUpdateHud() {
     if (hudMinimized) {
         hud.style.width = 'auto';
         hud.innerHTML = `
-            <div style="display:flex;align-items:center;gap:8px;">
+            <div style="display:flex;align-items:center;gap:6px;">
                 <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dotColor};"></span>
                 <span style="font-weight:700;color:#60a5fa;">Samaj Kalyan</span>
                 ${!state.isRunning
-                    ? `<button id="hudStartScanMini" style="padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:#10b981;color:white;">▶ Start</button>`
+                    ? `<button id="hudStartThisMini" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:#10b981;color:white;">▶ ${chosenYear}</button>
+                       <button id="hudStartAllMini" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:#4f46e5;color:white;">🌐 All</button>`
                     : `<button id="hudPauseResumeMini" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:${state.isPaused ? '#10b981' : '#475569'};color:white;">${state.isPaused ? '▶ Resume' : '⏸ Pause'}</button>`}
                 <button id="hudExpandBtn" title="Expand panel" style="padding:3px 7px;border-radius:5px;font-size:11px;cursor:pointer;border:1px solid #334155;background:#1e293b;color:#cbd5e1;">▢</button>
             </div>
         `;
-        const bStart = document.getElementById('hudStartScanMini');
-        if (bStart) bStart.onclick = () => startFreshScan();
+        const bThisMini = document.getElementById('hudStartThisMini');
+        if (bThisMini) bThisMini.onclick = () => startFreshScan(chosenYear);
+        const bAllMini = document.getElementById('hudStartAllMini');
+        if (bAllMini) bAllMini.onclick = () => startFreshScan(null);
         const bPause = document.getElementById('hudPauseResumeMini');
         if (bPause) bPause.onclick = () => {
             state.isPaused = !state.isPaused;
@@ -666,12 +712,16 @@ function createOrUpdateHud() {
         return;
     }
 
-    hud.style.width = '340px';
+    const yearOptionsHtml = [...TARGET_SESSIONS].reverse().map(yr =>
+        `<option value="${yr}" ${yr === chosenYear ? 'selected' : ''}>${yr}${yr === portalYear ? ' (Portal)' : ''}</option>`
+    ).join('');
+
+    hud.style.width = '345px';
     hud.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 7px; margin-bottom: 8px;">
             <div style="font-weight: 700; color: #60a5fa; display: flex; align-items: center; gap: 6px;">
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${dotColor};"></span>
-                Samaj Kalyan Auto-Scraper v5.2.1
+                Samaj Kalyan Auto-Scraper v5.3.0
             </div>
             <div style="display:flex;align-items:center;gap:4px;">
                 <span style="font-size: 10px; color: #94a3b8; background: #1e293b; padding: 2px 6px; border-radius: 4px;">Page ${state.currentPage} • Row ${(state.currentRowIndex || 0) + 1}</span>
@@ -680,7 +730,7 @@ function createOrUpdateHud() {
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px;">
             <div style="background: #1e293b; padding: 7px; border-radius: 6px;">
-                <div style="font-size: 9px; color: #94a3b8; text-transform: uppercase;">Session (${state.isRunning ? Math.min(state.currentSessionIndex + 1, TARGET_SESSIONS.length) + '/' + TARGET_SESSIONS.length : 'Idle'})</div>
+                <div style="font-size: 9px; color: #94a3b8; text-transform: uppercase;">Session (${state.isRunning ? Math.min(state.currentSessionIndex + 1, activeSessions.length) + '/' + activeSessions.length : (state.scanScope === 'SINGLE' ? '1-Year' : 'Idle')})</div>
                 <div style="font-size: 14px; font-weight: 700; color: #38bdf8;">${currentYear}</div>
             </div>
             <div style="background: #1e293b; padding: 7px; border-radius: 6px;">
@@ -689,18 +739,30 @@ function createOrUpdateHud() {
             </div>
         </div>
         <div style="margin-bottom: 8px;">
-            <div id="hudStatusMsg" style="font-size: 12px; color: #f8fafc; font-weight: 600; line-height: 1.35; min-height: 18px; word-break: break-word;">${state.isRunning ? 'Running...' : 'Standby — Press ▶ Start Scan when ready.'}</div>
+            <div id="hudStatusMsg" style="font-size: 12px; color: #f8fafc; font-weight: 600; line-height: 1.35; min-height: 18px; word-break: break-word;">${state.isRunning ? 'Running...' : 'Standby — Pick This Year or All Years below.'}</div>
             <div id="hudGithubStatus" style="margin-top: 4px; font-size: 10px; font-weight: 600; color: ${lastGithubHudColor}; background: #0f172a; border: 1px solid #334155; border-radius: 5px; padding: 4px 6px;">${lastGithubHudText}</div>
             <div id="hudMiniLogs" style="margin-top: 5px; font-family: monospace; font-size: 10px; color: #94a3b8; background: #020617; padding: 5px 6px; border-radius: 5px; max-height: 54px; overflow: hidden; white-space: pre-wrap;">${liveLogs.join('\n') || 'Waiting for Start button...'}</div>
         </div>
+        ${!state.isRunning ? `
+        <div style="display: flex; gap: 5px; align-items: center; margin-bottom: 6px;">
+            <select id="hudYearPick" title="Choose single year to scan" style="padding: 6px; border-radius: 6px; font-size: 11px; font-weight: 700; background: #1e293b; color: #f8fafc; border: 1px solid #334155;">
+                ${yearOptionsHtml}
+            </select>
+            <button id="hudStartThisYear" title="Scrape ONLY the selected year & update only that year on GitHub" style="flex: 1.1; padding: 7px 6px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer; border: none; background: #10b981; color: white;">
+                ▶ This Year (${chosenYear})
+            </button>
+            <button id="hudStartAllYears" title="Scrape ALL years (2022-23 to 2026-27) & replace all GitHub data" style="flex: 1; padding: 7px 6px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer; border: none; background: #4f46e5; color: white;">
+                🌐 All Years
+            </button>
+        </div>` : ''}
         <div style="display: flex; gap: 5px;">
-            ${!state.isRunning
-                ? `<button id="hudStartScan" style="flex: 1.4; padding: 7px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer; border: none; background: #10b981; color: white;">▶ Start Scan</button>`
-                : `<button id="hudPauseResume" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">${state.isPaused ? '▶ Resume' : '⏸ Pause'}</button>`}
-            <button id="hudDownloadData" style="flex: 0.9; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
+            ${state.isRunning
+                ? `<button id="hudPauseResume" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: ${state.isPaused ? '#10b981' : '#475569'}; color: white;">${state.isPaused ? '▶ Resume' : '⏸ Pause'}</button>`
+                : ''}
+            <button id="hudDownloadData" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; background: #2563eb; color: white;">
                 📥 Export
             </button>
-            <button id="hudPublishGithub" title="Push scraped data to GitHub Website & replace old data" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; background: #059669; color: white;">
+            <button id="hudPublishGithub" title="Push scraped data to GitHub Website" style="flex: 1; padding: 6px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; background: #059669; color: white;">
                 🚀 GitHub
             </button>
             <button id="hudResetData" title="Stop and clear scan progress to Standby" style="padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid #ef4444; background: #450a0a; color: #fecaca;">
@@ -717,9 +779,26 @@ function createOrUpdateHud() {
         };
     }
 
-    const btnStart = document.getElementById('hudStartScan');
-    if (btnStart) {
-        btnStart.onclick = () => startFreshScan();
+    const selYear = document.getElementById('hudYearPick');
+    if (selYear) {
+        selYear.onchange = () => {
+            preferredSingleYear = selYear.value;
+            const b = document.getElementById('hudStartThisYear');
+            if (b) b.innerText = `▶ This Year (${preferredSingleYear})`;
+        };
+    }
+
+    const btnThis = document.getElementById('hudStartThisYear');
+    if (btnThis) {
+        btnThis.onclick = () => {
+            const yr = (document.getElementById('hudYearPick')?.value) || getCurrentPortalAcademicYear() || '2025-26';
+            startFreshScan(yr);
+        };
+    }
+
+    const btnAll = document.getElementById('hudStartAllYears');
+    if (btnAll) {
+        btnAll.onclick = () => startFreshScan(null);
     }
 
     const btnPause = document.getElementById('hudPauseResume');
@@ -751,17 +830,29 @@ function createOrUpdateHud() {
     }
 }
 
-function startFreshScan() {
+function startFreshScan(singleYear = null) {
+    let target = singleYear;
+    if (target === 'CURRENT') {
+        target = getCurrentPortalAcademicYear() || preferredSingleYear || '2025-26';
+    }
+    const cleanSingle = target && /20\d{2}-\d{2}/.test(target) ? target : null;
+
     wipeAllStorage();
     window.name = 'SAMAJ_KALYAN_RUN_' + Date.now();
     pageSizeAttempted = false;
     loopRunning = false;
-    state = createFreshState(true);
+    state = createFreshState(true, cleanSingle);
     saveState();
     lastHeartbeat = Date.now();
     createOrUpdateHud();
-    setHudStatus('Starting fresh scan from 2022-23...');
-    addLog('User clicked Start -> running full scan from 2022-23');
+
+    if (cleanSingle) {
+        setHudStatus(`Starting single-year scan for ${cleanSingle}...`);
+        addLog(`User clicked Start -> Scanning ONLY ${cleanSingle}`);
+    } else {
+        setHudStatus('Starting full scan across all years (2022-2027)...');
+        addLog('User clicked Start -> Scanning ALL sessions (2022-2027)');
+    }
     runScraperLoop();
 }
 
@@ -770,10 +861,10 @@ function stopScanToStandby() {
     window.name = 'SAMAJ_KALYAN_RUN_' + Date.now();
     pageSizeAttempted = false;
     loopRunning = false;
-    state = createFreshState(false);
+    state = createFreshState(false, null);
     saveState();
     createOrUpdateHud();
-    setHudStatus('Standby — Press ▶ Start Scan when ready.');
+    setHudStatus('Standby — Pick This Year or All Years when ready.');
     addLog('Stopped scan -> returned to Standby.');
 }
 
@@ -897,7 +988,8 @@ function extractCurrentFormFields(container) {
         }
     }
 
-    let academic_year = TARGET_SESSIONS[state.currentSessionIndex] || '2025-26';
+    const activeSessions = getActiveSessions();
+    let academic_year = activeSessions[state.currentSessionIndex] || '2025-26';
     if (app_id.includes('2022-23')) academic_year = '2022-23';
     else if (app_id.includes('2023-24')) academic_year = '2023-24';
     else if (app_id.includes('2024-25')) academic_year = '2024-25';
@@ -1038,9 +1130,13 @@ async function handleDashboardPage() {
         saveState();
     }
 
-    // 3. Check if all academic sessions finished
-    if (state.currentSessionIndex >= TARGET_SESSIONS.length) {
-        setHudStatus("🎉 All sessions (2022-2027) completed!");
+    // 3. Check if requested academic session(s) finished
+    const activeSessions = getActiveSessions();
+    if (state.currentSessionIndex >= activeSessions.length) {
+        const doneMsg = state.scanScope === 'SINGLE'
+            ? `🎉 Finished ${activeSessions[0]} scan!`
+            : "🎉 All sessions (2022-2027) completed!";
+        setHudStatus(doneMsg);
         const shouldAutoPublish = !state.completedRunPublished;
         state.isRunning = false;
         state.completedRunPublished = true;
@@ -1049,10 +1145,11 @@ async function handleDashboardPage() {
         if (shouldAutoPublish) {
             await triggerGitHubPublish(true);
         }
+        createOrUpdateHud();
         return;
     }
 
-    const targetYear = TARGET_SESSIONS[state.currentSessionIndex];
+    const targetYear = activeSessions[state.currentSessionIndex];
     const yearSelect = getAcademicYearSelect();
     const statusSelect = getStatusSelect();
     const searchBtn = getSearchButton();
@@ -1435,8 +1532,9 @@ async function runScraperLoop() {
         createOrUpdateHud();
 
         if (!state.isRunning) {
-            const hasCompleted = state.completedRunPublished || (state.currentSessionIndex >= TARGET_SESSIONS.length && getScrapedData().length > 0);
-            setHudStatus(hasCompleted ? "All sessions completed! Press ▶ Start Scan to re-run." : "Standby — Press ▶ Start Scan when ready.");
+            const activeSessions = getActiveSessions();
+            const hasCompleted = state.completedRunPublished || (state.currentSessionIndex >= activeSessions.length && getScrapedData().length > 0);
+            setHudStatus(hasCompleted ? "Scan completed! Pick This Year or All Years to run again." : "Standby — Pick This Year or All Years when ready.");
             return;
         }
 
@@ -1542,17 +1640,28 @@ async function triggerGitHubPublish(auto = false) {
         return { ok: false, error: 'No records extracted yet' };
     }
 
-    setGithubHudStatus(`⏳ Replacing website data (${records.length} records)...`, '#38bdf8');
-    addLog(`Publishing ${records.length} records to GitHub website...`);
+    const scannedSessions = getActiveSessions();
+    const isSingle = state.scanScope === 'SINGLE' && scannedSessions.length === 1;
+    const replaceMode = isSingle ? 'replace_sessions' : 'replace_all';
 
-    const res = await callBackground('PUBLISH_GITHUB', { records, auto }, 30000);
+    setGithubHudStatus(
+        isSingle
+            ? `⏳ Updating ${scannedSessions[0]} (${records.length} rows) on GitHub...`
+            : `⏳ Replacing website data (${records.length} records)...`,
+        '#38bdf8'
+    );
+    addLog(`Publishing ${records.length} records (${replaceMode}) to GitHub website...`);
+
+    const res = await callBackground('PUBLISH_GITHUB', { records, auto, replaceMode, scannedSessions }, 35000);
     if (res && res.ok) {
         if (res.skippedDisabled) {
             setGithubHudStatus('GitHub Auto-Publish paused (click 🚀 GitHub to push)', '#94a3b8');
         } else {
-            const msg = `✅ Website Updated! ${res.count} records pushed (${(res.commitSha || '').slice(0, 7)})`;
+            const msg = res.replaceMode === 'replace_sessions' && res.scannedSessions?.length
+                ? `✅ Updated ${res.scannedSessions.join(',')} (${res.scannedCount} rows • ${res.count} total)`
+                : `✅ Website Updated! ${res.count} records pushed (${(res.commitSha || '').slice(0, 7)})`;
             setGithubHudStatus(msg, '#34d399');
-            setHudStatus(`🌐 Website updated with ${res.count} records!`);
+            setHudStatus(`🌐 Website synced! (${res.count} total records)`);
             addLog(`GitHub commit ${(res.commitSha || '').slice(0, 7)} succeeded!`);
         }
     } else if (res && res.needsToken) {
@@ -1574,10 +1683,11 @@ window.addEventListener('SK_BG_TO_EXT', async (event) => {
         let payload = { ok: true };
         if (msg.action === 'getStatus') {
             reloadStateFromStorage();
-            payload = { state, count: getScrapedData().length };
+            payload = { state, count: getScrapedData().length, portalYear: getCurrentPortalAcademicYear() };
         } else if (msg.action === 'startScan') {
-            startFreshScan();
-            payload = { state, count: getScrapedData().length };
+            const singleTarget = msg.scope === 'SINGLE' ? (msg.year || 'CURRENT') : null;
+            startFreshScan(singleTarget);
+            payload = { state, count: getScrapedData().length, portalYear: getCurrentPortalAcademicYear() };
         } else if (msg.action === 'stopScan') {
             stopScanToStandby();
             payload = { state, count: getScrapedData().length };

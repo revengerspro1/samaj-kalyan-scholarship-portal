@@ -43,7 +43,13 @@
 
             if (msg.type === 'PUBLISH_GITHUB') {
                 chrome.runtime.sendMessage(
-                    { action: 'PUBLISH_GITHUB', records: msg.records, auto: Boolean(msg.auto) },
+                    {
+                        action: 'PUBLISH_GITHUB',
+                        records: msg.records,
+                        auto: Boolean(msg.auto),
+                        replaceMode: msg.replaceMode || 'replace_all',
+                        scannedSessions: Array.isArray(msg.scannedSessions) ? msg.scannedSessions : []
+                    },
                     (result) => {
                         const err = chrome.runtime.lastError;
                         window.dispatchEvent(new CustomEvent('SK_BG_RESULT', {
@@ -82,7 +88,7 @@
             msg.action === 'freshRestart' ||
             msg.action === 'publishNow'
         ) {
-            sendToMainWorld({ action: msg.action }, 2000).then((resp) => {
+            sendToMainWorld({ action: msg.action, scope: msg.scope, year: msg.year }, 2000).then((resp) => {
                 sendResponse(resp || null);
             });
             return true;

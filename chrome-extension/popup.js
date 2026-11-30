@@ -4,13 +4,14 @@
 
 const TARGET_SESSIONS = ['2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
 
-function sendTabCommand(action, callback) {
+function sendTabCommand(payload, callback) {
+    const msg = typeof payload === 'string' ? { action: payload } : payload;
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (!tabs[0]?.id) {
             if (callback) callback(null);
             return;
         }
-        chrome.tabs.sendMessage(tabs[0].id, { action }, (response) => {
+        chrome.tabs.sendMessage(tabs[0].id, msg, (response) => {
             if (chrome.runtime.lastError) {
                 if (callback) callback(null);
                 return;
@@ -28,6 +29,15 @@ document.addEventListener('DOMContentLoaded', () => {
         updatePopupUI();
         refreshWaPopupState();
     }, 1200);
+
+    document.getElementById('btnStartYear').addEventListener('click', () => {
+        const yearVal = document.getElementById('popupYearSelect').value || 'CURRENT';
+        sendTabCommand({ action: 'startScan', scope: 'SINGLE', year: yearVal }, () => updatePopupUI());
+    });
+
+    document.getElementById('btnStartAll').addEventListener('click', () => {
+        sendTabCommand({ action: 'startScan', scope: 'ALL' }, () => updatePopupUI());
+    });
 
     document.getElementById('btnToggle').addEventListener('click', () => {
         sendTabCommand('togglePause', () => updatePopupUI());
@@ -175,28 +185,42 @@ function updatePopupUI() {
 
         const state = response.state || {};
         const count = response.count || 0;
-        const isDone = Boolean(state.completedRunPublished || (state.currentSessionIndex >= TARGET_SESSIONS.length && count > 0));
+        const sessions = Array.isArray(state.targetSessions) && state.targetSessions.length > 0 ? state.targetSessions : TARGET_SESSIONS;
+        const isDone = Boolean(state.completedRunPublished || (state.currentSessionIndex >= sessions.length && count > 0));
         const currentYear = !state.isRunning
             ? (isDone ? 'Completed' : 'Standby')
-            : (TARGET_SESSIONS[state.currentSessionIndex] || 'Done');
+            : (sessions[state.currentSessionIndex] || 'Done');
 
         document.getElementById('extSession').innerText = currentYear;
         document.getElementById('extCount').innerText = `${count} Forms`;
 
+        const portalOpt = document.querySelector('#popupYearSelect option[value="CURRENT"]');
+        if (portalOpt && response.portalYear) {
+            portalOpt.text = `Portal (${response.portalYear})`;
+        }
+
+        const startRow = document.getElementById('popupStartRow');
+        const toggleBtn = document.getElementById('btnToggle');
+
         if (!state.isRunning) {
             document.getElementById('extStatus').innerText = isDone
-                ? `Completed! ${count} records ready. Press ▶ Start Scan to rescan.`
-                : 'Standby — Portal untouched until you press ▶ Start Scan.';
-            document.getElementById('btnToggle').innerText = '▶ Start Scan';
-            document.getElementById('btnToggle').className = 'btn btn-success';
-        } else if (state.isPaused) {
-            document.getElementById('extStatus').innerText = 'Scraper is paused. Click ▶ Resume.';
-            document.getElementById('btnToggle').innerText = '▶ Resume';
-            document.getElementById('btnToggle').className = 'btn btn-success';
+                ? `Completed! ${count} records ready. Choose This Year or All Years.`
+                : 'Standby — Choose This Year or All Years to begin.';
+            if (startRow) startRow.classList.remove('hidden');
+            if (toggleBtn) toggleBtn.classList.add('hidden');
         } else {
-            document.getElementById('extStatus').innerText = `Scanning P${state.currentPage || 1} row #${(state.currentRowIndex || 0) + 1} (${currentYear})...`;
-            document.getElementById('btnToggle').innerText = '⏸ Pause';
-            document.getElementById('btnToggle').className = 'btn btn-primary';
+            if (startRow) startRow.classList.add('hidden');
+            if (toggleBtn) toggleBtn.classList.remove('hidden');
+            if (state.isPaused) {
+                document.getElementById('extStatus').innerText = `Paused (${currentYear}). Click ▶ Resume.`;
+                toggleBtn.innerText = '▶ Resume';
+                toggleBtn.className = 'btn btn-success';
+            } else {
+                const scopeLbl = state.scanScope === 'SINGLE' ? `${currentYear} Only` : currentYear;
+                document.getElementById('extStatus').innerText = `Scanning P${state.currentPage || 1} row #${(state.currentRowIndex || 0) + 1} (${scopeLbl})...`;
+                toggleBtn.innerText = '⏸ Pause';
+                toggleBtn.className = 'btn btn-primary';
+            }
         }
     });
 }
