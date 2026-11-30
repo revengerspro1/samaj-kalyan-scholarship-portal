@@ -329,6 +329,12 @@
                             <span id="waActionableBadge" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-white text-emerald-800 font-black">0</span>
                         </button>
 
+                        <!-- Free SIM Call Desk (Phone Link Queue) -->
+                        <button onclick="openCallDeskModal()" class="px-3 py-2 bg-gradient-to-r from-sky-600 to-blue-700 hover:from-sky-700 hover:to-blue-800 text-white rounded-lg text-xs font-black transition flex items-center gap-1.5 shadow-sm" title="Select students and call one-by-one via Windows Phone Link & your SIM">
+                            <i class="fa-solid fa-phone-volume text-sm"></i> SIM Call Desk
+                            <span id="callActionableBadge" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-white text-blue-800 font-black">0</span>
+                        </button>
+
                         <!-- Live SSO Scraper Button -->
                         <button onclick="openSsoModal()" class="px-3 py-2 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-lg text-xs font-black transition flex items-center gap-1.5 shadow-sm animate-pulse" title="One-Click SSO Live Data Puller (2022-2027)">
                             <i class="fa-solid fa-bolt"></i> Live SSO Auto-Scraper (2022–2027)
@@ -969,6 +975,128 @@
                     <button type="button" id="btnStartWaAuto" onclick="startWaAutoCampaign()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs shadow-md transition flex items-center gap-1.5">
                         <i class="fa-brands fa-whatsapp"></i> Auto-Send Selected via WhatsApp Web
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Free SIM Call Desk Modal (Select Students -> One-by-One Phone Link Queue) -->
+    <div id="callDeskModal" class="hidden fixed inset-0 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 border border-sky-200 my-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center text-lg shadow-md">
+                        <i class="fa-solid fa-phone-volume"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-slate-900">Free SIM Call Desk (One-by-One Phone Link Queue)</h3>
+                        <p class="text-xs text-slate-500">Select the students you want to call, then dial them one by one using your recharged SIM via Windows Phone Link</p>
+                    </div>
+                </div>
+                <button onclick="closeCallDeskModal()" class="text-gray-400 hover:text-gray-600 text-xl">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Phone Link Tip -->
+            <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-950">
+                <div>
+                    <strong>1-Time Phone Link Setup:</strong> Open Windows <strong>Phone Link</strong> app on your PC, scan the QR code on your Android phone once, and choose <strong>Phone Link</strong> when Chrome asks to open call links.
+                </div>
+                <label class="inline-flex items-center gap-1.5 font-bold bg-white px-2.5 py-1 rounded-lg border border-sky-300 cursor-pointer shrink-0">
+                    <input type="checkbox" id="callAutoDialToggle" checked>
+                    <span>Auto-dial next number</span>
+                </label>
+            </div>
+
+            <!-- VIEW 1: SELECTION QUEUE -->
+            <div id="callSelectionView" class="space-y-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-slate-700 uppercase text-[11px] flex items-center gap-1.5">
+                            <i class="fa-solid fa-calendar-days text-sky-600"></i> Select Academic Year:
+                        </span>
+                        <span id="callActiveYearBadge" class="text-[11px] font-bold text-sky-700">Showing: All Academic Years</span>
+                    </div>
+                    <div id="callYearButtonsBar" class="flex flex-wrap items-center gap-1.5">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-50 p-3 rounded-xl border border-gray-200 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="callQueueFilter" onchange="renderCallQueueList()" class="py-1.5 px-2.5 border border-gray-300 rounded-lg bg-white font-semibold">
+                            <option value="ALL_ACTIONABLE">All Actionable Objections</option>
+                            <option value="OVERDUE_45">Critical Overdue (&ge;45 Days Only)</option>
+                            <option value="ZERO_ATTENDANCE">Attendance = 0 Only</option>
+                            <option value="SJE_VERIFIER">Verifier SJE Objections Only</option>
+                            <option value="INSTITUTE">Institute Objections Only</option>
+                            <option value="EVERYONE">All Students in Year (Including All Statuses)</option>
+                        </select>
+                        <label class="inline-flex items-center gap-1.5 font-semibold text-gray-700 cursor-pointer px-2 py-1 bg-white border border-gray-300 rounded-lg">
+                            <input type="checkbox" id="callSkipRecentCheck" checked onchange="renderCallQueueList()">
+                            <span>Skip called in last 24h</span>
+                        </label>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="toggleAllCallCheckboxes(true)" class="px-2.5 py-1 bg-white border border-gray-300 rounded font-bold hover:bg-gray-100">Select All</button>
+                        <button type="button" onclick="toggleAllCallCheckboxes(false)" class="px-2.5 py-1 bg-white border border-gray-300 rounded font-bold hover:bg-gray-100">Deselect</button>
+                        <button type="button" onclick="clearCallHistory()" class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded font-bold hover:bg-rose-100">Reset Call Log</button>
+                    </div>
+                </div>
+
+                <div class="border border-gray-200 rounded-xl overflow-hidden flex flex-col max-h-[300px]">
+                    <div class="bg-slate-800 text-white px-3 py-2 text-xs font-bold flex items-center justify-between">
+                        <span>Check Students You Want to Call (<span id="callSelectedCount">0</span> selected)</span>
+                        <span class="text-[11px] text-slate-300">Will call selected numbers one by one</span>
+                    </div>
+                    <div id="callQueueList" class="divide-y divide-gray-200 overflow-y-auto text-xs bg-white">
+                        <!-- Populated by renderCallQueueList() -->
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+                    <span class="text-[11px] text-gray-500">Pick your students above, then click Start to call them sequentially on your SIM.</span>
+                    <button type="button" onclick="startCallQueueSession()" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-black rounded-xl text-xs shadow-md transition flex items-center gap-2">
+                        <i class="fa-solid fa-phone-volume"></i> Start Calling Selected (<span id="callStartBtnCount">0</span>)
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW 2: ACTIVE SEQUENTIAL CALLER -->
+            <div id="callActiveView" class="hidden space-y-4">
+                <div class="bg-slate-900 text-white rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span id="callSessionProgressLabel" class="font-extrabold text-sky-300">Calling 1 of 1</span>
+                        <span id="callSessionCounters" class="font-mono text-[11px] text-slate-300">Answered: 0 • No Answer: 0</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                        <div id="callSessionProgressBar" class="bg-sky-400 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div id="callActiveStudentCard" class="border-2 border-sky-200 bg-white rounded-xl p-4 space-y-3">
+                    <!-- Current caller card populated dynamically -->
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                    <button type="button" onclick="stopCallQueueSession()" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl text-xs border border-gray-300">
+                        ← Back to Selection
+                    </button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="dialCurrentCallStudent()" class="px-3.5 py-2 bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold rounded-xl text-xs border border-sky-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-rotate-right"></i> Re-Dial
+                        </button>
+                        <button type="button" onclick="markCallOutcomeAndNext('skipped')" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs border border-slate-300">
+                            ⏭ Skip
+                        </button>
+                        <button type="button" onclick="markCallOutcomeAndNext('no_answer')" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs shadow-xs">
+                            📵 No Answer -> Next
+                        </button>
+                        <button type="button" onclick="markCallOutcomeAndNext('answered')" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs shadow-md">
+                            ✅ Call Done -> Next
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

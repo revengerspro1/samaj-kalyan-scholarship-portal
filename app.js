@@ -284,9 +284,10 @@ function updateStats() {
         });
     }
 
-    // Update Auto WhatsApp Alert badges & banner
+    // Update Auto WhatsApp Alert & Call Desk badges & banner
     const actionable = studentsData.filter(s => isActionableStudent(s));
     setText('waActionableBadge', actionable.length);
+    setText('callActionableBadge', actionable.length);
     const waHist = getWaHistory();
     const weekMs = 7 * 24 * 60 * 60 * 1000;
     const unnotified = actionable.filter(s => {
@@ -1695,15 +1696,12 @@ function selectWaYear(year) {
     renderWaCampaignList();
 }
 
-function getFilteredWaQueue(ignoreYear = false) {
-    const mode = document.getElementById('waQueueFilter')?.value || 'ALL_ACTIONABLE';
-    const skipRecent = document.getElementById('waSkipRecentCheck')?.checked !== false;
-    const hist = getWaHistory();
-    const weekMs = 7 * 24 * 60 * 60 * 1000;
-
+/** Shared queue filter used cleanly by both WhatsApp Alert Center and SIM Call Desk. */
+function filterQueuePool({ mode, selectedYear = 'ALL', skipRecent = true, historyMap = {}, cooldownMs = 0, ignoreYear = false }) {
+    const now = Date.now();
     return studentsData.filter(s => {
-        if (!isActionableStudent(s)) return false;
-        if (!ignoreYear && waSelectedYear !== 'ALL' && s.academic_year !== waSelectedYear) return false;
+        if (mode !== 'EVERYONE' && !isActionableStudent(s)) return false;
+        if (!ignoreYear && selectedYear !== 'ALL' && s.academic_year !== selectedYear) return false;
         const st = (s.current_status || '').toUpperCase();
         const days = Number(s.pending_days || 0);
 
@@ -1712,40 +1710,70 @@ function getFilteredWaQueue(ignoreYear = false) {
         if (mode === 'SJE_VERIFIER' && !st.includes('OBJECTION BY VERIFIER')) return false;
         if (mode === 'INSTITUTE' && !st.includes('OBJECTION BY INSTITUTE')) return false;
 
-        if (skipRecent) {
-            const sent = hist[s.application_id];
-            if (sent && (Date.now() - (sent.sentAt || 0) <= weekMs)) return false;
+        if (skipRecent && cooldownMs > 0) {
+            const entry = historyMap[s.application_id];
+            const ts = entry ? (entry.sentAt || entry.calledAt || 0) : 0;
+            if (ts && (now - ts <= cooldownMs)) return false;
         }
         return true;
     });
 }
 
-function renderWaYearButtons(allFilteredPool) {
-    const bar = document.getElementById('waYearButtonsBar');
+/** Shared per-year pill bar renderer for queue modals. */
+function renderYearFilterPills({ containerId, badgeId, pool, selectedYear, clickHandlerName, accent = 'emerald' }) {
+    const bar = document.getElementById(containerId);
     if (!bar) return;
 
     const choices = [
-        { value: 'ALL', label: 'All Years', count: allFilteredPool.length },
+        { value: 'ALL', label: 'All Years', count: pool.length },
         ...WA_ACADEMIC_SESSIONS.map(yr => ({
             value: yr,
             label: yr,
-            count: allFilteredPool.filter(s => s.academic_year === yr).length
+            count: pool.filter(s => s.academic_year === yr).length
         }))
     ];
 
+    const activeCls = accent === 'sky'
+        ? 'bg-sky-600 text-white border-sky-700 ring-2 ring-sky-300 shadow-xs'
+        : 'bg-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-300 shadow-xs';
+    const activeBadgeCls = accent === 'sky' ? 'bg-sky-800 text-white' : 'bg-emerald-800 text-white';
+    const hoverCls = accent === 'sky'
+        ? 'bg-white text-slate-800 border-slate-300 hover:bg-sky-50 hover:border-sky-400'
+        : 'bg-white text-slate-800 border-slate-300 hover:bg-emerald-50 hover:border-emerald-400';
+
     bar.innerHTML = choices.map(c => {
-        const active = waSelectedYear === c.value;
-        const cls = active
-            ? 'bg-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-300 shadow-xs'
-            : (c.count > 0
-                ? 'bg-white text-slate-800 border-slate-300 hover:bg-emerald-50 hover:border-emerald-400'
-                : 'bg-gray-100 text-gray-400 border-gray-200 hover:bg-gray-200');
-        return `<button type="button" onclick="selectWaYear('${c.value}')" class="px-3 py-1.5 rounded-lg border text-xs font-extrabold transition ${cls}">
-            ${c.label} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] ${active ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-700'}">${c.count}</span>
+        const active = selectedYear === c.value;
+        const cls = active ? activeCls : (c.count > 0 ? hoverCls : 'bg-gray-100 text-gray-400 border-gray-200 hover:bg-gray-200');
+        return `<button type="button" onclick="${clickHandlerName}('${c.value}')" class="px-3 py-1.5 rounded-lg border text-xs font-extrabold transition ${cls}">
+            ${c.label} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] ${active ? activeBadgeCls : 'bg-slate-100 text-slate-700'}">${c.count}</span>
         </button>`;
     }).join('');
 
-    setText('waActiveYearBadge', waSelectedYear === 'ALL' ? 'Showing: All Academic Years' : `Showing ONLY: ${waSelectedYear}`);
+    setText(badgeId, selectedYear === 'ALL' ? 'Showing: All Academic Years' : `Showing ONLY: ${selectedYear}`);
+}
+
+function getFilteredWaQueue(ignoreYear = false) {
+    const mode = document.getElementById('waQueueFilter')?.value || 'ALL_ACTIONABLE';
+    const skipRecent = document.getElementById('waSkipRecentCheck')?.checked !== false;
+    return filterQueuePool({
+        mode,
+        selectedYear: waSelectedYear,
+        skipRecent,
+        historyMap: getWaHistory(),
+        cooldownMs: 7 * 24 * 60 * 60 * 1000,
+        ignoreYear
+    });
+}
+
+function renderWaYearButtons(allFilteredPool) {
+    renderYearFilterPills({
+        containerId: 'waYearButtonsBar',
+        badgeId: 'waActiveYearBadge',
+        pool: allFilteredPool,
+        selectedYear: waSelectedYear,
+        clickHandlerName: 'selectWaYear',
+        accent: 'emerald'
+    });
 }
 
 function renderWaCampaignList() {
@@ -1937,4 +1965,329 @@ function applyWaCampaignProgress(p) {
         setText('waProgressDetail', p.statusText || 'Complete');
         renderWaCampaignList();
     }
+}
+
+// =========================================================================
+// FREE SIM CALL DESK (SELECT STUDENTS -> ONE-BY-ONE PHONE LINK QUEUE)
+// =========================================================================
+const CALL_HISTORY_KEY = 'samaj_kalyan_call_history_v1';
+let callSelectedYear = 'ALL';
+let callPoolItems = [];
+let callSelectedIds = new Set();
+let callSessionQueue = [];
+let callSessionCursor = 0;
+let callSessionStats = { answered: 0, no_answer: 0, skipped: 0 };
+
+function getCallHistory() {
+    try {
+        return JSON.parse(localStorage.getItem(CALL_HISTORY_KEY) || '{}');
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveCallOutcome(student, outcome) {
+    if (!student || !student.application_id) return;
+    const hist = getCallHistory();
+    hist[student.application_id] = {
+        calledAt: Date.now(),
+        outcome,
+        studentName: student.student_name,
+        mobile: student.mobile_number
+    };
+    localStorage.setItem(CALL_HISTORY_KEY, JSON.stringify(hist));
+}
+
+function clearCallHistory() {
+    localStorage.removeItem(CALL_HISTORY_KEY);
+    renderCallQueueList();
+    Swal.fire({ icon: 'success', title: 'Call Log Cleared', text: '24-hour call filter reset.', timer: 1300, showConfirmButton: false });
+}
+
+function buildStudentCallScript(student) {
+    const sols = getObjectionSolutions(student);
+    const primaryFix = sols[0] ? sols[0].hi : 'कॉलेज छात्रवृत्ति कार्यालय में संपर्क करें।';
+    return `नमस्ते ${student.student_name}, यह कॉल A.K. International College, लक्ष्मणगढ़ की तरफ से है। आपकी समाज कल्याण छात्रवृत्ति सत्र ${student.academic_year || ''} में "${student.objection_details || student.current_status}" का आक्षेप लगा हुआ है (लंबित दिन: ${Number(student.pending_days || 0)})। कृपया इसे अभी तुरंत प्रभाव से ठीक करवाएं — ${primaryFix} — ताकि आपकी छात्रवृत्ति आगे बढ़ाई जा सके। धन्यवाद।`;
+}
+
+function triggerPhoneLinkDial(mobile) {
+    const clean = getNormalizedPhone(mobile);
+    if (clean.length < 12) return false;
+    const a = document.createElement('a');
+    a.href = `tel:+${clean}`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+}
+
+function openCallDeskModal(preferredYear) {
+    const modal = document.getElementById('callDeskModal');
+    if (!modal) return;
+
+    if (typeof preferredYear === 'string' && (preferredYear === 'ALL' || WA_ACADEMIC_SESSIONS.includes(preferredYear))) {
+        callSelectedYear = preferredYear;
+    } else if (currentFilters.academicYear && currentFilters.academicYear !== 'ALL') {
+        callSelectedYear = currentFilters.academicYear;
+    } else {
+        callSelectedYear = 'ALL';
+    }
+
+    stopCallSpeech();
+    document.getElementById('callSelectionView')?.classList.remove('hidden');
+    document.getElementById('callActiveView')?.classList.add('hidden');
+    modal.classList.remove('hidden');
+    renderCallQueueList();
+}
+
+function closeCallDeskModal() {
+    stopCallSpeech();
+    const modal = document.getElementById('callDeskModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function selectCallYear(year) {
+    callSelectedYear = year || 'ALL';
+    renderCallQueueList();
+}
+
+function renderCallQueueList() {
+    const listEl = document.getElementById('callQueueList');
+    if (!listEl) return;
+
+    const mode = document.getElementById('callQueueFilter')?.value || 'ALL_ACTIONABLE';
+    const skipRecent = document.getElementById('callSkipRecentCheck')?.checked !== false;
+    const hist = getCallHistory();
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    const fullPool = filterQueuePool({
+        mode,
+        selectedYear: callSelectedYear,
+        skipRecent,
+        historyMap: hist,
+        cooldownMs: dayMs,
+        ignoreYear: true
+    });
+
+    renderYearFilterPills({
+        containerId: 'callYearButtonsBar',
+        badgeId: 'callActiveYearBadge',
+        pool: fullPool,
+        selectedYear: callSelectedYear,
+        clickHandlerName: 'selectCallYear',
+        accent: 'sky'
+    });
+
+    callPoolItems = callSelectedYear === 'ALL' ? fullPool : fullPool.filter(s => s.academic_year === callSelectedYear);
+    callSelectedIds = new Set(
+        callPoolItems.filter(s => getNormalizedPhone(s.mobile_number).length >= 12).map(s => s.id)
+    );
+
+    if (callPoolItems.length === 0) {
+        const yrText = callSelectedYear === 'ALL' ? 'all sessions' : `session ${callSelectedYear}`;
+        listEl.innerHTML = `<div class="p-6 text-center text-gray-500">No students match in <strong>${yrText}</strong> (or already called within 24h). Uncheck "Skip called in last 24h" or switch year above.</div>`;
+        updateCallSelectionCounts();
+        return;
+    }
+
+    listEl.innerHTML = callPoolItems.map(s => {
+        const phoneOk = getNormalizedPhone(s.mobile_number).length >= 12;
+        const histEntry = hist[s.application_id];
+        let callBadge = `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-sky-100 text-sky-800">Ready to Call</span>`;
+        if (histEntry) {
+            const lbl = histEntry.outcome === 'answered' ? 'Answered' : 'No Answer';
+            const cls = histEntry.outcome === 'answered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800';
+            callBadge = `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded ${cls}">${lbl} (${new Date(histEntry.calledAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})</span>`;
+        }
+
+        return `
+            <label class="p-2.5 flex items-start gap-2.5 hover:bg-sky-50/50 cursor-pointer">
+                <input type="checkbox" class="mt-1 call-row-check" data-id="${s.id}"
+                       ${callSelectedIds.has(s.id) ? 'checked' : ''} ${phoneOk ? '' : 'disabled'}
+                       onchange="toggleSingleCallCheckbox(${s.id}, this.checked)">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-900 truncate">${escapeHtml(s.student_name)} <span class="text-[10px] text-sky-700 font-semibold">(${escapeHtml(s.academic_year)})</span></span>
+                        ${callBadge}
+                    </div>
+                    <div class="text-[11px] text-slate-600 flex items-center gap-2 mt-0.5">
+                        <span class="font-mono ${phoneOk ? 'text-sky-700 font-bold' : 'text-red-600'}">${escapeHtml(s.mobile_number || 'No Mobile')}</span>
+                        <span>•</span>
+                        <span>${Number(s.pending_days || 0)}d pending</span>
+                        <span>•</span>
+                        <span>${escapeHtml(s.current_status)}</span>
+                    </div>
+                    <div class="text-[10.5px] text-rose-800 truncate mt-0.5">${escapeHtml(s.objection_details || '')}</div>
+                </div>
+            </label>
+        `;
+    }).join('');
+
+    updateCallSelectionCounts();
+}
+
+function toggleSingleCallCheckbox(id, checked) {
+    if (checked) callSelectedIds.add(id);
+    else callSelectedIds.delete(id);
+    updateCallSelectionCounts();
+}
+
+function toggleAllCallCheckboxes(checked) {
+    callSelectedIds.clear();
+    if (checked) {
+        callPoolItems.forEach(s => {
+            if (getNormalizedPhone(s.mobile_number).length >= 12) callSelectedIds.add(s.id);
+        });
+    }
+    document.querySelectorAll('.call-row-check').forEach(cb => {
+        if (!cb.disabled) cb.checked = checked;
+    });
+    updateCallSelectionCounts();
+}
+
+function updateCallSelectionCounts() {
+    setText('callSelectedCount', callSelectedIds.size);
+    setText('callStartBtnCount', callSelectedIds.size);
+}
+
+function startCallQueueSession() {
+    const selected = callPoolItems.filter(s => callSelectedIds.has(s.id));
+    if (selected.length === 0) {
+        Swal.fire({ icon: 'warning', title: 'Select Students', text: 'Check at least one student with a valid phone number.' });
+        return;
+    }
+
+    callSessionQueue = selected;
+    callSessionCursor = 0;
+    callSessionStats = { answered: 0, no_answer: 0, skipped: 0 };
+
+    document.getElementById('callSelectionView')?.classList.add('hidden');
+    document.getElementById('callActiveView')?.classList.remove('hidden');
+
+    renderCurrentCallCard(true);
+}
+
+function stopCallQueueSession() {
+    stopCallSpeech();
+    document.getElementById('callActiveView')?.classList.add('hidden');
+    document.getElementById('callSelectionView')?.classList.remove('hidden');
+    renderCallQueueList();
+}
+
+function renderCurrentCallCard(shouldAutoDial = false) {
+    stopCallSpeech();
+    const total = callSessionQueue.length;
+    const student = callSessionQueue[callSessionCursor];
+    if (!student) return;
+
+    const pct = Math.round((callSessionCursor / total) * 100);
+    setText('callSessionProgressLabel', `Calling ${callSessionCursor + 1} of ${total} (${student.academic_year})`);
+    setText('callSessionCounters', `Answered: ${callSessionStats.answered} • No Answer: ${callSessionStats.no_answer}`);
+    const bar = document.getElementById('callSessionProgressBar');
+    if (bar) bar.style.width = `${pct}%`;
+
+    const script = buildStudentCallScript(student);
+    const sols = getObjectionSolutions(student);
+    const card = document.getElementById('callActiveStudentCard');
+    if (card) {
+        card.innerHTML = `
+            <div class="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+                <div>
+                    <h4 class="text-lg font-black text-slate-900">${escapeHtml(student.student_name)}</h4>
+                    <p class="text-xs text-slate-600">${student.father_name ? `S/O <strong>${escapeHtml(student.father_name)}</strong> • ` : ''}BHM (${escapeHtml(student.year_of_study || 'YEAR 1')}) • Session <strong>${escapeHtml(student.academic_year)}</strong></p>
+                </div>
+                <div class="text-right">
+                    <div class="text-lg font-mono font-black text-sky-700">+91 ${escapeHtml(student.mobile_number)}</div>
+                    <div class="text-[11px] font-mono text-gray-500">${escapeHtml(student.application_id)}</div>
+                </div>
+            </div>
+
+            <div class="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs space-y-1">
+                <div class="font-extrabold text-rose-900">⚠️ Objection (${Number(student.pending_days || 0)} Days Pending):</div>
+                <div class="text-rose-950 font-medium">${escapeHtml(student.objection_details || student.current_status)}</div>
+            </div>
+
+            <div class="bg-sky-50 border-2 border-sky-300 rounded-xl p-3.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-black text-sky-950 uppercase">🗣️ Hindi Message to Speak When Student Picks Up:</span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="speakCallScript()" class="px-2.5 py-1 bg-white hover:bg-sky-100 text-sky-800 border border-sky-300 rounded-lg text-[11px] font-bold">
+                            🔊 Listen Voice Preview
+                        </button>
+                        <button type="button" onclick="sendWhatsApp(${student.id})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold">
+                            💬 Send WhatsApp Fix
+                        </button>
+                    </div>
+                </div>
+                <p id="callScriptText" class="text-sm font-bold text-slate-900 leading-relaxed bg-white p-3 rounded-lg border border-sky-200">${escapeHtml(script)}</p>
+            </div>
+
+            <div class="text-xs space-y-1">
+                <div class="font-bold text-gray-700">Fix Steps (Tell student / verify):</div>
+                <ul class="list-disc list-inside text-[11px] text-gray-700 space-y-0.5">
+                    ${sols.map(sol => `<li>${escapeHtml(sol.hi)}</li>`).join('')}
+                </ul>
+            </div>
+        `;
+    }
+
+    const autoDial = document.getElementById('callAutoDialToggle')?.checked !== false;
+    if (shouldAutoDial && autoDial) {
+        triggerPhoneLinkDial(student.mobile_number);
+    }
+}
+
+function dialCurrentCallStudent() {
+    const student = callSessionQueue[callSessionCursor];
+    if (student) triggerPhoneLinkDial(student.mobile_number);
+}
+
+function markCallOutcomeAndNext(outcome) {
+    const student = callSessionQueue[callSessionCursor];
+    if (student) {
+        if (outcome === 'answered') {
+            callSessionStats.answered++;
+            saveCallOutcome(student, 'answered');
+        } else if (outcome === 'no_answer') {
+            callSessionStats.no_answer++;
+            saveCallOutcome(student, 'no_answer');
+        } else {
+            callSessionStats.skipped++;
+        }
+    }
+
+    callSessionCursor++;
+    if (callSessionCursor >= callSessionQueue.length) {
+        stopCallQueueSession();
+        Swal.fire({
+            icon: 'success',
+            title: 'Call Queue Completed!',
+            text: `Called ${callSessionQueue.length} selected students — Answered: ${callSessionStats.answered}, No Answer: ${callSessionStats.no_answer}, Skipped: ${callSessionStats.skipped}.`
+        });
+        return;
+    }
+
+    renderCurrentCallCard(true);
+}
+
+function speakCallScript() {
+    try {
+        if (typeof window.speechSynthesis === 'undefined') return;
+        stopCallSpeech();
+        const student = callSessionQueue[callSessionCursor];
+        if (!student) return;
+        const utter = new SpeechSynthesisUtterance(buildStudentCallScript(student));
+        utter.lang = 'hi-IN';
+        utter.rate = 0.95;
+        window.speechSynthesis.speak(utter);
+    } catch (e) {}
+}
+
+function stopCallSpeech() {
+    try {
+        if (typeof window.speechSynthesis !== 'undefined') {
+            window.speechSynthesis.cancel();
+        }
+    } catch (e) {}
 }
