@@ -1,8 +1,8 @@
-window.DEFAULT_DATA_VERSION = "2026-12-03T11:37:27.023Z|115";
-window.DEFAULT_DATA_UPDATED_AT = "2026-12-03T11:37:27.023Z";
+window.DEFAULT_DATA_VERSION = "2026-12-03T11:39:23.834Z|115";
+window.DEFAULT_DATA_UPDATED_AT = "2026-12-03T11:39:23.834Z";
 window.DEFAULT_SCHOLARSHIP_DATA = [
   {
-    "id": 1796233554458,
+    "id": 1796297881021,
     "sr_no": 1,
     "academic_year": "2025-26",
     "submit_date": "29-05-2026 14:12:37 PM",
@@ -19,7 +19,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY INSTITUTE/ SCHOOL",
     "attendance_count": 0,
-    "pending_days": 187,
+    "pending_days": 188,
     "objection_details": "MARK ATTENDENCE",
     "bank_name": "STATE BANK OF INDIA",
     "bank_acc": "38569743845",
@@ -55,7 +55,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233558316,
+    "id": 1796297885467,
     "sr_no": 2,
     "academic_year": "2025-26",
     "submit_date": "18-06-2026 16:28:23 PM",
@@ -72,7 +72,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 167,
+    "pending_days": 168,
     "objection_details": "विद्यार्थी द्वारा अपलोड गई फीस की रसीद अपूर्ण है,पोर्टल पर अंतिम उत्तीर्ण परीक्षा का विवरण सही भरे,विद्यार्थी & संस्थान द्वारा शुल्क की संस्था प्रधान से प्रमाणित रसीद अपलोड नहीं की गई है ,आवेदन में वर्तमान कोर्स का वर्ष सही अंकित नहीं किया गया है।",
     "bank_name": "PUNJAB NATIONAL BANK",
     "bank_acc": "0544001700034051",
@@ -114,7 +114,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233562866,
+    "id": 1796297889684,
     "sr_no": 3,
     "academic_year": "2025-26",
     "submit_date": "23-08-2026 17:06:04 PM",
@@ -131,7 +131,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY INSTITUTE/ SCHOOL",
     "attendance_count": 0,
-    "pending_days": 101,
+    "pending_days": 102,
     "objection_details": "PLEASE MARK ATTENDANCE AT COLLEGE",
     "bank_name": "RAJASTHAN GRAMIN BANK",
     "bank_acc": "21483106169",
@@ -167,7 +167,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233567136,
+    "id": 1796297895071,
     "sr_no": 4,
     "academic_year": "2025-26",
     "submit_date": "24-08-2026 11:50:15 AM",
@@ -184,7 +184,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION CLARIFIED BY STUDENT",
     "attendance_count": 0,
-    "pending_days": 100,
+    "pending_days": 101,
     "objection_details": "PLEASE MARK ATTENDANCE AT COLLEGE",
     "bank_name": "RAJASTHAN GRAMIN BANK",
     "bank_acc": "21107110188",
@@ -226,7 +226,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233571718,
+    "id": 1796297899114,
     "sr_no": 5,
     "academic_year": "2025-26",
     "submit_date": "02-09-2026 17:34:19 PM",
@@ -243,7 +243,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "REJECTED BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 91,
+    "pending_days": 92,
     "objection_details": "MORE THAN FOUR YEAR GAP NOT ELIGIBLE FOR SCHOLARSHIP",
     "bank_name": "RAJASTHAN GRAMIN BANK",
     "bank_acc": "21686032887",
@@ -303,7 +303,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233576478,
+    "id": 1796297903529,
     "sr_no": 6,
     "academic_year": "2025-26",
     "submit_date": "02-09-2026 17:42:12 PM",
@@ -320,7 +320,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 91,
+    "pending_days": 92,
     "objection_details": "विद्यार्थी द्वारा LAST YEAR अंकतालिका अपलोड नहीं की गई है,ऑनलाईन पोर्टल पर खाता संख्या व अपलोड बैंक पास बुक में खाता संख्या अलग अलग है,विद्यार्थी द्वारा अपलोड गई फीस की रसीद अपूर्ण है-NOT UPLOADED",
     "bank_name": "YES BANK",
     "bank_acc": "066551400014953",
@@ -362,7 +362,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233580104,
+    "id": 1796297908342,
     "sr_no": 7,
     "academic_year": "2025-26",
     "submit_date": "06-11-2026 16:37:53 PM",
@@ -379,7 +379,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 26,
+    "pending_days": 27,
     "objection_details": "पोर्टल पर अंतिम उत्तीर्ण परीक्षा का विवरण सही भरे, विद्यार्थी द्वारा अपलोड गई फीस की रसीद अपूर्ण है, विद्यार्थी द्वारा अंकतालिका ओरिजिनल अपलोड नहीं की गई है, विद्यार्थी द्वारा पोर्टल पर अपलोड मूल निवास/जाति प्रमाण-पत्र AUTOVERIFIED/UPLOAD नहीं है, UPLOAD CLEAR, BANK VERIFIED & ORIGINAL PDF OF BANK PASS BOOK",
     "bank_name": "STATE BANK OF INDIA",
     "bank_acc": "61195388936",
@@ -433,7 +433,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233584986,
+    "id": 1796297913867,
     "sr_no": 8,
     "academic_year": "2025-26",
     "submit_date": "23-11-2026 14:08:54 PM",
@@ -450,7 +450,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "SCHOLARSHIP DISBURSED",
     "attendance_count": 1,
-    "pending_days": 9,
+    "pending_days": 10,
     "objection_details": "विद्यार्थी & संस्थान द्वारा शुल्क की संस्था प्रधान से प्रमाणित रसीद अपलोड नहीं की गई है ,विद्यार्थी द्वारा X अंकतालिका अपलोड नहीं की गई है",
     "bank_name": "RAJASTHAN GRAMIN BANK",
     "bank_acc": "21686025564",
@@ -534,7 +534,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233589399,
+    "id": 1796297918948,
     "sr_no": 9,
     "academic_year": "2025-26",
     "submit_date": "26-11-2026 16:35:33 PM",
@@ -551,7 +551,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 6,
+    "pending_days": 7,
     "objection_details": "विद्यार्थी आवेदन में राजस्थान ग्रामीण बैंक खाता नई पासबुक अपलोड करे कक्षा 10 वीं की अंकतालिका भी ORIGINAL अपलोड करें। विद्यार्थी द्वारा अपलोड गई फीस की रसीद अपूर्ण है UPLOAD COMPLETE SCAN",
     "bank_name": "RAJASTHAN GRAMIN BANK",
     "bank_acc": "21441066407",
@@ -641,7 +641,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233593028,
+    "id": 1796297923403,
     "sr_no": 10,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 12:16:47 PM",
@@ -658,7 +658,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 5,
+    "pending_days": 6,
     "objection_details": "विद्यार्थी द्वारा LAST YEAR अंकतालिका अपलोड नहीं की गई है,",
     "bank_name": "BANK OF BARODA",
     "bank_acc": "56510100003680",
@@ -730,7 +730,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233596475,
+    "id": 1796297926916,
     "sr_no": 11,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 12:20:12 PM",
@@ -747,7 +747,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 5,
+    "pending_days": 6,
     "objection_details": "विद्यार्थी द्वारा अपलोड गई फीस की रसीद अपूर्ण है-2025-26 KI UPLOAD KARE",
     "bank_name": "STATE BANK OF INDIA",
     "bank_acc": "61323045907",
@@ -819,7 +819,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233601145,
+    "id": 1796297931981,
     "sr_no": 12,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 12:24:26 PM",
@@ -836,7 +836,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 5,
+    "pending_days": 6,
     "objection_details": "विद्यार्थी द्वारा अपलोड की गई अंकतालिका गत वर्ष की नहीं है",
     "bank_name": "PUNJAB NATIONAL BANK",
     "bank_acc": "05802121018804",
@@ -902,7 +902,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233606706,
+    "id": 1796297936464,
     "sr_no": 13,
     "academic_year": "2025-26",
     "submit_date": "27-11-2026 14:23:20 PM",
@@ -919,7 +919,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "BILL GENERATED BY DLO",
     "attendance_count": 1,
-    "pending_days": 5,
+    "pending_days": 6,
     "objection_details": "PLEASE MARK ATTENDANCE AT COLLEGE",
     "bank_name": "BANK OF BARODA",
     "bank_acc": "14470100044307",
@@ -1003,7 +1003,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233610662,
+    "id": 1796297940903,
     "sr_no": 14,
     "academic_year": "2025-26",
     "submit_date": "01-12-2026 15:36:24 PM",
@@ -1020,7 +1020,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "OBJECTION BY VERIFIER-SJE",
     "attendance_count": 1,
-    "pending_days": 1,
+    "pending_days": 2,
     "objection_details": "शैक्षणिक सत्र 2025-26 की कॉलेज से प्रमाणित फीस रशीद अपलोड करे।,विद्यार्थी द्वारा अपलोड की गई अंकतालिका गत वर्ष की नहीं है",
     "bank_name": "PUNJAB NATIONAL BANK",
     "bank_acc": "0544001700031452",
@@ -1080,7 +1080,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233615007,
+    "id": 1796297945001,
     "sr_no": 15,
     "academic_year": "2025-26",
     "submit_date": "01-12-2026 16:35:46 PM",
@@ -1097,7 +1097,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "BILL GENERATED BY DLO",
     "attendance_count": 1,
-    "pending_days": 1,
+    "pending_days": 2,
     "objection_details": "FEES RECIPT",
     "bank_name": "PUNJAB NATIONAL BANK",
     "bank_acc": "1193101700012822",
@@ -1199,7 +1199,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233619167,
+    "id": 1796297948326,
     "sr_no": 16,
     "academic_year": "2025-26",
     "submit_date": "02-12-2026 23:13:18 PM",
@@ -1216,7 +1216,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "PENDING WITH VERIFIER-SJE/ DEO/ DSEO",
     "attendance_count": 1,
-    "pending_days": 0,
+    "pending_days": 1,
     "objection_details": "विद्यार्थी द्वारा LAST YEAR अंकतालिका अपलोड नहीं की गई है",
     "bank_name": "RAJASTHAN GRAMIN BANK",
     "bank_acc": "21780029514",
@@ -1324,7 +1324,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233622819,
+    "id": 1796297954004,
     "sr_no": 17,
     "academic_year": "2025-26",
     "submit_date": "02-12-2026 23:14:48 PM",
@@ -1341,7 +1341,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "PENDING WITH VERIFIER-SJE/ DEO/ DSEO",
     "attendance_count": 1,
-    "pending_days": 0,
+    "pending_days": 1,
     "objection_details": "PLEASE MARK ATTENDANCE AT COLLEGE",
     "bank_name": "STATE BANK OF INDIA",
     "bank_acc": "61328326585",
@@ -1389,7 +1389,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "institute": "A K INTERNATIONAL COLLEGE OF HOTEL MANAGEMENT, LAXMANGARH (SIKAR)"
   },
   {
-    "id": 1796233626887,
+    "id": 1796297958152,
     "sr_no": 18,
     "academic_year": "2025-26",
     "submit_date": "02-12-2026 23:15:17 PM",
@@ -1406,7 +1406,7 @@ window.DEFAULT_SCHOLARSHIP_DATA = [
     "scheme_name": "SCHEME OF POST METRIC SCHOLARSHIP FOR THE SCHEDULE CASTE",
     "current_status": "PENDING WITH VERIFIER-SJE/ DEO/ DSEO",
     "attendance_count": 1,
-    "pending_days": 0,
+    "pending_days": 1,
     "objection_details": "पोर्टल पर अंतिम उत्तीर्ण परीक्षा का विवरण सही भरे, विद्यार्थी द्वारा अपलोड गई फीस की रसीद अपूर्ण है, विद्यार्थी द्वारा अंकतालिका ओरिजिनल अपलोड नहीं की गई है, विद्यार्थी द्वारा पोर्टल पर अपलोड मूल निवास/जाति प्रमाण-पत्र AUTOVERIFIED/UPLOAD नहीं है, UPLOAD CLEAR, BANK VERIFIED & ORIGINAL PDF OF BANK PASS BOOK",
     "bank_name": "STATE BANK OF INDIA",
     "bank_acc": "38644126395",
